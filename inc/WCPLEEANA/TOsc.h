@@ -290,7 +290,8 @@ class TOsc {
 
   TMatrixD matrix_tosc_oscillation_base_oldworld_pred;// = matrix_tosc_default_oldworld_pred - oscillation components
   TMatrixD matrix_tosc_oscillation_oldworld_pred;
-
+TMatrixD matrix_tosc_oscillation_oldworld_pred_GRAD;  // 1 x N_old : dp/dpar_k
+TMatrixD matrix_tosc_eff_newworld_pred_GRAD;          // 1 x N_new : dP/dpar_ka
   ///////////////////////////
 
   TMatrixD matrix_tosc_default_oldworld_abs_syst_addi;  // initialized, for dirt additional syst, approximation: always use the same absolute cov
@@ -421,7 +422,10 @@ class TOsc {
   /// matrix oscillation effect result oldworld = matrix oscillation base + matrix oscillation_ ffect;
 
   void Set_oscillation_base_minus(vector<double> *vec_ratioPOT, vector< vector<EventInfo> > *vec_vec_eventinfo, int pred_channel_index, TString str_osc_mode);
-  void Set_oscillation_base_added(vector<double> *vec_ratioPOT, vector< vector<EventInfo> > *vec_vec_eventinfo, int pred_channel_index, TString str_osc_mode);
+  void Set_oscillation_base_added(vector<double> *vec_ratioPOT,
+								  vector<vector<EventInfo>> *vec_vec_eventinfo,
+								  int pred_channel_index, TString str_osc_mode);
+	void Set_oscillation_base_added_GRAD(vector<double> *vec_ratioPOT, vector< vector<EventInfo> > *vec_vec_eventinfo, int pred_channel_index, TString str_osc_mode);
 
   void Set_oscillation_pars(double val_dm2_41, double val_sin2_2theta_14, double val_sin2_theta_24, double val_sin2_theta_34, double val_g2) {
 	tosc_dm2_41 = val_dm2_41;
@@ -431,10 +435,13 @@ class TOsc {
 	tosc_g2 = val_g2;
   }
 
-  void Apply_oscillation();
+ void Apply_oscillation();
+   void Apply_oscillation_GRAD();
   double Prob_oscillaion(double Etrue, double baseline, int strflag_osc);
+  double Prob_oscillaion_GRAD(double Etrue, double baseline, int strflag_osc);
 
   void Set_apply_POT();
+  void Set_apply_POT_GRAD();
 
   void Set_toy_variations(int num_toys);
 // void Load_toy_variations();
@@ -468,9 +475,16 @@ void Load_toy_variations(int itoy) {
 									double init_sin2_theta_24,
 									double init_sin2_theta_34, double init_g2,
 									TString roostr_flag_fixpar, int meas_index);
-  void Minimization_OscPars_FullCov_TEST(double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24, double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar, int meas_index);
-
-  double FCN(const double *par);
+  void Minimization_OscPars_FullCov_TEST(
+	  double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
+	  double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
+	  int meas_index);
+  void Minimization_OscPars_FullCov_TEST_MINOS(double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24, double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar, int meas_index);
+// void Minimization_OscPars_FullCov_TEST(
+//	double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
+//	double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
+//	int meas_index, const int *n_points);
+double FCN(const double *par);
   double FCN_presave_only_PRED();
   double FCN_presave_both_PRED_COVsyst();
 

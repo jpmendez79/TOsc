@@ -73,5 +73,8 @@ run_analysis_cxx_ACLiC_dict6c99508274_dictContent.h
 .~lock.xref-numu-disp.png#
 *.~lock*
 *.csv
+*.log
+*.txt
 time
 time.csv
+1

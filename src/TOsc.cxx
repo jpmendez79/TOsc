@@ -12,6 +12,11 @@ void TOsc::Plot_user()
 
 //////////////////////////////////////////////////////////////////////////////////////////////////// ccc
 
+
+// par  = physics parameters (dm2_41, sin2_2theta_14, sin2_theta_24, g2)
+// grad = dchi2/dpar in physics space (caller applies g2*ln10 for par[3])
+
+
 double TOsc::FCN(const double *par)
 {
   double chi2_final = 0;
@@ -524,20 +529,25 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   min_osc.SetStrategy(1); //0- cursory, 1- default, 2- thorough yet no more successful
   min_osc.SetMaxFunctionCalls(50000);
   min_osc.SetMaxIterations(50000);
-  min_osc.SetTolerance(1e-30); // tolerance*2e-3 = edm precision
+  min_osc.SetTolerance(0); // tolerance*2e-3 = edm precision
+  // min_osc.SetTolerance(1e-2); // tolerance*2e-3 = edm precision
   // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
   // double epsilon breaks the numerical derivatives (spurious negative G2,
   // forced pos-def Hessian).
 
   /// set fitting parameters
-  ROOT::Math::Functor Chi2Functor_osc(
-	  [&](const double *par) { return FCN(par); }, // FCN
-	  4 // number of fitting parameters
-  );
+  int ncall = 0;
+ ROOT::Math::Functor Chi2Functor_osc([&](const double *par) {
+		double chi2 = FCN(par);
+		cout << TString::Format("CALL %5d  dm2 %.6g  s22t14 %.6g  s2t24 %.6g  g2 %.6g  chi2 %.10g",
+								++ncall, par[0], par[1], par[2], par[3], chi2) << endl;
+  return std::isfinite(chi2) ? chi2 : 1e30;}, // FCN
+   4 // number of fitting parameters
+ );
 
   // ROOT::Math::Functor Chi2Functor_osc(
   // [&](const double *p) {
-  //	double par[4] = { std::pow(10., p[0]), pow(10,p[1]), p[2], p[3] };
+  //	double par[4] = { p[0], p[1], p[2], pow(10.,p[3]) };
   //	return FCN(par);
   // }, 4);
 // min_osc.SetFunction(Chi2Functor_osc);
@@ -549,10 +559,18 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
 // min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1, -3, 0);
   min_osc.SetFunction(Chi2Functor_osc);
 
-  min_osc.SetLowerLimitedVariable(0, "dm2_41", init_dm2_41, 0.1, 0);
-  min_osc.SetLimitedVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1, 0, 1);
-  min_osc.SetLimitedVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1, 0, 1);
-  min_osc.SetLimitedVariable(3, "g2", init_g2, 0.5, 0, 4*M_PI);
+  // min_osc.SetLowerLimitedVariable(0, "dm2_41", init_dm2_41, 0.1, 0);
+  // min_osc.SetLimitedVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1, 0, 1);
+  // min_osc.SetLimitedVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1, 0, 1);
+  // min_osc.SetLimitedVariable(3, "g2", init_g2, 0.5, 0, 4*M_PI);
+  // min_osc.SetVariable(3, "g2", init_g2, 1.5);
+  min_osc.SetVariable(0, "dm2_41", init_dm2_41, 0.1);
+  min_osc.SetVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1);
+  min_osc.SetVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1);
+  // min_osc.SetVariable(3, "g2", init_g2, 0.5);
+  min_osc.SetLowerLimitedVariable(3, "g2", init_g2, 0.001, 0);
+  // min_osc.SetLowerLimitedVariable(3, "log10_g2", std::log10(init_g2), 0.5, 1.08);
+// min_osc.ReleaseParameter(3);
   if( roostr_flag_fixpar.Contains("dm2") ) {
 	min_osc.SetFixedVariable( 0, "dm2_41", init_dm2_41 );
   }
@@ -565,6 +583,7 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   if( roostr_flag_fixpar.Contains("g2") ) {
 	min_osc.SetFixedVariable( 3, "g2", init_g2 );
   }
+  // min_osc.SetVariableStepSize(3, 0.001);
 
   min_osc.Minimize();
 
@@ -574,7 +593,7 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   minimization_chi2   = min_osc.MinValue();
   int cov_status      = min_osc.CovMatrixStatus();
 
-  /// null reference: with t14=0 dm2 and g2 have no effect
+  /// null reference:with t14=0 dm2 and g2 have no effect
   double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
   double chi2_null = FCN(pars_null);
   cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
@@ -582,8 +601,6 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   const double *par_val = min_osc.X();
   const double *par_err = min_osc.Errors();
 
-  // minimization_dm2_41_val = std::pow(10., par_val[0]);
-  // minimization_dm2_41_err = par_err[0]; // error on log10(dm2), or store
   // //
   // minimization_sin2_2theta_14_val = std::pow(10., par_val[1]);
   // minimization_sin2_2theta_14_err = par_err[1];   // error on log10(dm2), or store
@@ -600,6 +617,8 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
 
   minimization_g2_val = par_val[3];
   minimization_g2_err = par_err[3];
+  // minimization_dm2_41_val = std::pow(10., par_val[3]);
+  // minimization_dm2_41_err = par_err[3]; // error on log10(dm2), or store
 
   if( par_val[0]!=par_val[0] ) minimization_status = 123;
   if( par_val[1]!=par_val[1] ) minimization_status = 123;
@@ -649,8 +668,415 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   double p[4] = {0.33, 0.0033, 0.0, g};
   cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
 }
-
 }
+////// Edits for MINOS
+void TOsc::Minimization_OscPars_FullCov_TEST_MINOS(
+	double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
+	double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
+	int meas_index) {
+	cout << meas_index <<  " " << init_sin2_2theta_14 << " " << init_dm2_41 << " " << init_g2 << endl;
+  ROOT::Minuit2::Minuit2Minimizer min_osc( ROOT::Minuit2::kMigrad );
+  min_osc.SetPrintLevel(2);
+  min_osc.SetStrategy(1); //0- cursory, 1- default, 2- thorough yet no more successful
+  min_osc.SetMaxFunctionCalls(50000);   // also the call budget for each MINOS side
+  min_osc.SetMaxIterations(50000);
+  min_osc.SetTolerance(1e-30); // tolerance*2e-3 = edm precision
+  // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
+  // double epsilon breaks the numerical derivatives (spurious negative G2,
+  // forced pos-def Hessian).
+  min_osc.SetErrorDef(1.0); // chi2 fit: MINOS/HESSE errors at delta-chi2 = 1
+
+  /// set fitting parameters
+  int ncall = 0;
+ ROOT::Math::Functor Chi2Functor_osc([&](const double *par) {
+	double chi2 = FCN(par);
+	cout << TString::Format("CALL %5d  dm2 %.6g  s22t14 %.6g  s2t24 %.6g  g2 %.6g  chi2 %.10g",
+							++ncall, par[0], par[1], par[2], par[3], chi2) << endl;
+  return std::isfinite(chi2) ? chi2 : 1e30;}, // FCN
+   4 // number of fitting parameters
+ );
+
+//   ROOT::Math::Functor Chi2Functor_osc(
+//   [&](const double *p) {
+//	double par[4] = { std::pow(10., p[0]), pow(10,p[1]), p[2], p[3] };
+//	return FCN(par);
+//   }, 4);
+// min_osc.SetFunction(Chi2Functor_osc);
+
+// bounds: 0.01–100 eV^2; adjust to your sensitivity range
+  // min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1,
+  //							 -1, 2);
+  // min_osc.SetLimitedVariable(1, "log10_ttt", std::log10(init_dm2_41), 0.1, -3, 0);
+// min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1, -3, 0);
+  min_osc.SetFunction(Chi2Functor_osc);
+
+  // min_osc.SetLowerLimitedVariable(0, "dm2_41", init_dm2_41, 0.1, 0);
+  // min_osc.SetLimitedVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1, 0, 1);
+  // min_osc.SetLimitedVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1, 0, 1);
+  // min_osc.SetLimitedVariable(3, "g2", init_g2, 0.5, 0, 4*M_PI);
+  // min_osc.SetVariable(3, "g2", init_g2, 1.5);
+  min_osc.SetVariable(0, "dm2_41", init_dm2_41, 0.1);
+  min_osc.SetVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1);
+  min_osc.SetVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1);
+  // min_osc.SetVariable(3, "g2", init_g2, 0.5);
+  min_osc.SetLowerLimitedVariable(3, "g2", init_g2, 0.5, 0);
+// min_osc.ReleaseParameter(3);
+  if( roostr_flag_fixpar.Contains("dm2") ) {
+	min_osc.SetFixedVariable( 0, "dm2_41", init_dm2_41 );
+  }
+  if( roostr_flag_fixpar.Contains("t14") ) {
+	min_osc.SetFixedVariable( 1, "sin2_2theta_14", init_sin2_2theta_14 );
+  }
+  if( roostr_flag_fixpar.Contains("t24") ) {
+	min_osc.SetFixedVariable( 2, "sin2_theta_24", init_sin2_theta_24 );
+  }
+  if( roostr_flag_fixpar.Contains("g2") ) {
+	min_osc.SetFixedVariable( 3, "g2", init_g2 );
+  }
+
+  min_osc.Minimize();
+
+  ///////
+
+  minimization_status = min_osc.Status();
+  minimization_chi2   = min_osc.MinValue();
+  int cov_status      = min_osc.CovMatrixStatus();
+
+  /// null reference: with t14=0 dm2 and g2 have no effect
+  double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
+  double chi2_null = FCN(pars_null);
+  cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
+
+  // Copy the Migrad minimum and HESSE errors now: X() and Errors() point at the
+  // minimizer's internal state, which MINOS can update if it finds a new minimum.
+  const int npar = 4;
+  double best_val[npar], hesse_err[npar];
+  for (int i = 0; i < npar; i++) {
+	best_val[i]  = min_osc.X()[i];
+	hesse_err[i] = min_osc.Errors()[i];
+  }
+  const double *par_val = best_val;
+  const double *par_err = hesse_err;
+
+  // minimization_dm2_41_val = std::pow(10., par_val[0]);
+  // minimization_dm2_41_err = par_err[0]; // error on log10(dm2), or store
+  // //
+  // minimization_sin2_2theta_14_val = std::pow(10., par_val[1]);
+  // minimization_sin2_2theta_14_err = par_err[1];   // error on log10(dm2), or store
+//
+// 10^(x-σ), 10^(x+σ) as an asymmetric interval
+  minimization_dm2_41_val = par_val[0];
+  minimization_dm2_41_err = par_err[0];
+
+  minimization_sin2_2theta_14_val = par_val[1];
+  minimization_sin2_2theta_14_err = par_err[1];
+
+  minimization_sin2_theta_24_val = par_val[2];
+  minimization_sin2_theta_24_err = par_err[2];
+
+  minimization_g2_val = par_val[3];
+  minimization_g2_err = par_err[3];
+
+  if( par_val[0]!=par_val[0] ) minimization_status = 123;
+  if( par_val[1]!=par_val[1] ) minimization_status = 123;
+  if (par_val[2] != par_val[2])
+	minimization_status = 123;
+  if( par_val[3]!=par_val[3] ) minimization_status = 123;
+  if( par_err[0]!=par_err[0] ) minimization_status = 124;
+  if( par_err[1]!=par_err[1] ) minimization_status = 124;
+  if (par_err[2] != par_err[2])
+	minimization_status = 124;
+  if( par_err[3]!=par_err[3] ) minimization_status = 124;
+
+  if( 1 ) {
+	cout<<endl;
+		// cout << TString::Format(" RESULT minimization, status %2d, chi2
+		// %6.4f, dm2 "
+		//                         "%4.2f +/- %4.2f, s22t14 %5.3f +/- %5.3f",
+		//                         minimization_status, minimization_chi2,
+		//                         minimization_dm2_41_val,
+		//                         minimization_dm2_41_err,
+		//                         minimization_sin2_2theta_14_val,
+		//                         minimization_sin2_2theta_14_err)
+		//      << endl;
+		// RESULT N status chi2 ttt dm2 g2 err_ttt err_dm2 err_g2   (HESSE errors)
+		cout << TString::Format(
+			"RESULT %2d %2d %.15g %.15g %.15g %.15g %.15g %.15g %.15g",
+			meas_index, minimization_status, minimization_chi2,
+			minimization_sin2_2theta_14_val, minimization_dm2_41_val,
+			minimization_g2_val, minimization_sin2_2theta_14_err,
+			minimization_dm2_41_err, minimization_g2_err)
+	 << endl;
+		// cout << TString::Format(
+		//						"RESULT %2d %2d %6.4f %5.3f %4.2f %4.2f %5.3f %4.2f %4.2f",
+		//	meas_index, minimization_status, minimization_chi2,
+		//	minimization_sin2_2theta_14_val, minimization_dm2_41_val,
+		//	minimization_g2_val, minimization_sin2_2theta_14_err,
+		//	minimization_dm2_41_err, minimization_g2_err)
+		//   <<endl;
+		if( minimization_status!=0 || cov_status!=3 ) {
+		  cout<<TString::Format(" WARNING: fit %d not clean: status %d, covariance status %d (3 = accurate)",
+								meas_index, minimization_status, cov_status)<<endl;
+		}
+
+	// cout<<TString::Format(" ---> best-fit, status %2d, chi2 %6.4f", minimization_status, minimization_chi2)<<endl;
+  }
+
+  /////// MINOS: delta-chi2 = 1 crossings, profiling the other free parameters
+  //
+  // Run only if Migrad converged (MINOS needs a valid minimum to start from).
+  // MinosStatus codes (Minuit2Minimizer):
+  //   0 ok
+  //   1 call limit reached for lower error   2 call limit reached for upper error
+  //   3 new minimum found for lower error    4 new minimum found for upper error
+  //   5 any other failure
+  // A crossing beyond a parameter limit is reported as invalid; for g2 (lower
+  // limit 0) that means "no lower bound above 0": quote an upper limit only.
+  //
+  // MINOS lines:
+  // MINOS N ipar name val errLow errUp valid minos_status at_lower_limit
+  const char *par_name[npar] = {"dm2_41", "sin2_2theta_14", "sin2_theta_24", "g2"};
+  double minos_lo[npar] = {0}, minos_up[npar] = {0};
+  bool   minos_ok[npar] = {false};
+
+  if( minimization_status == 0 ) {
+	cout << endl << " ---> MINOS" << endl;
+	for (int i = 0; i < npar; i++) {
+	  if( min_osc.IsFixedVariable(i) ) continue;
+
+	  double err_lo = 0, err_up = 0;
+	  minos_ok[i] = min_osc.GetMinosError(i, err_lo, err_up);
+	  int minos_status = min_osc.MinosStatus();
+	  minos_lo[i] = err_lo; // negative number
+	  minos_up[i] = err_up;
+
+	  // g2 has a lower limit at 0: flag when the lower interval runs into it
+	  bool at_lower_limit = (i == 3) && (best_val[i] + err_lo <= 1e-12);
+
+	  cout << TString::Format("MINOS %2d %d %-15s %.15g %.15g %.15g %d %d %d",
+							  meas_index, i, par_name[i], best_val[i],
+							  err_lo, err_up, (int)minos_ok[i], minos_status,
+							  (int)at_lower_limit) << endl;
+
+	  if( minos_status == 3 || minos_status == 4 ) {
+		cout << TString::Format(" WARNING: MINOS found a new minimum for %s; "
+								"Migrad result is not the global minimum, re-run the fit from there",
+								par_name[i]) << endl;
+	  }
+	}
+  } else {
+	cout << TString::Format(" WARNING: MINOS skipped for fit %d (Migrad status %d)",
+							meas_index, minimization_status) << endl;
+  }
+
+  /////// g2 scan at the Migrad best fit
+  // (was hard-coded {0.33, 0.0033, 0, g}: s22t14 = 0.0033 is 10x below the
+  // best fit, which is why the scan sat near the null chi2)
+  for (double g : {0.001, 0.005, 0.05, 0.5, 2.0, 6.0}) {
+	double p[4] = {best_val[0], best_val[1], best_val[2], g};
+	cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
+  }
+}
+
+// Testing with updated step size
+// Requires: #include <cmath>  #include <algorithm>
+// Requires: #include <cmath>  #include <algorithm>
+
+///////////////////////////////////////////////////////////////////////////////
+// Coarse-scan grid definition (C++ port of the bash scan script)
+///////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////
+
+// void TOsc::Minimization_OscPars_FullCov_TEST(
+//	double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
+//	double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
+//	int meas_index, const int *n_points) {
+//   // n_points: {n_ttt, n_dm2, n_g2}, the number of points per axis used in the
+//   //           coarse scan (same arguments as the bash script). nullptr means
+//   //           "no scan info": all steps use the 10% rule. sin2_theta_24 is not
+//   //           scanned, so it always uses the 10% rule.
+//   cout << meas_index << " " << init_sin2_2theta_14 << " " << init_dm2_41 << " " << init_g2 << endl;
+//   ROOT::Minuit2::Minuit2Minimizer min_osc( ROOT::Minuit2::kMigrad );
+//   min_osc.SetPrintLevel(2);
+//   min_osc.SetStrategy(1); //0- cursory, 1- default, 2- thorough yet no more successful
+//   min_osc.SetMaxFunctionCalls(50000);
+//   min_osc.SetMaxIterations(50000);
+//   min_osc.SetTolerance(0.01); // EDM target = 0.002*tol*ErrorDef; 1e-30 is unreachable in double precision
+//   // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
+//   // double epsilon breaks the numerical derivatives (spurious negative G2,
+//   // forced pos-def Hessian).
+
+//   /// set fitting parameters
+//   int ncall = 0;
+//   ROOT::Math::Functor Chi2Functor_osc([&](const double *par) {
+//	double chi2 = FCN(par);
+//	cout << TString::Format("CALL %5d  dm2 %.6g  s22t14 %.6g  s2t24 %.6g  g2 %.6g  chi2 %.10g",
+//							++ncall, par[0], par[1], par[2], par[3], chi2) << endl;
+//	return std::isfinite(chi2) ? chi2 : 1e30;}, // FCN
+//	  4 // number of fitting parameters
+//   );
+//   min_osc.SetFunction(Chi2Functor_osc);
+
+//   ///////////////////////////////////////////////////////////////////////////
+//   // Initial values, limits, and automatic step sizes
+//   ///////////////////////////////////////////////////////////////////////////
+//   const int npar = 4;
+//   const char *names[npar] = {"dm2_41", "sin2_2theta_14", "sin2_theta_24", "g2"};
+//   double x0[npar]         = {init_dm2_41, init_sin2_2theta_14, init_sin2_theta_24, init_g2};
+//   const double lo[npar]   = {0., 0., 0., 0.};
+//   const double hi[npar]   = {INFINITY, 1., 1., 4*M_PI};
+//   const bool fixed[npar]  = {roostr_flag_fixpar.Contains("dm2"),
+//							 roostr_flag_fixpar.Contains("t14"),
+//							 roostr_flag_fixpar.Contains("t24"),
+//							 roostr_flag_fixpar.Contains("g2")};
+
+//   // Spacing of the coarse scan at the start point, per Minuit parameter
+//   double grid_h[npar] = {-1, -1, -1, -1};
+//   if (n_points) {
+//	const int n_ttt = n_points[0], n_dm2 = n_points[1], n_g2 = n_points[2];
+//	if (CheckNPoints("n_ttt", n_ttt, kAxis_ttt.N) &&
+//		CheckNPoints("n_dm2", n_dm2, kAxis_dm2.N) &&
+//		CheckNPoints("n_g2",  n_g2,  kAxis_g2.N)) {
+//	  grid_h[0] = ScanSpacing(kAxis_dm2, n_dm2, x0[0]);  // dm2_41
+//	  grid_h[1] = ScanSpacing(kAxis_ttt, n_ttt, x0[1]);  // sin2_2theta_14
+//	  grid_h[2] = -1;                                    // sin2_theta_24: not scanned
+//	  grid_h[3] = ScanSpacing(kAxis_g2,  n_g2,  x0[3]);  // g2
+//	} else {
+//	  cerr << " ---> invalid n_points; using 10% steps for all parameters" << endl;
+//	}
+//   }
+
+//   // Typical magnitude of each parameter, used only when the start value is ~0
+//   // (so "10% of the value" doesn't collapse to zero). Adjust to your problem.
+//   const double scale[npar]  = {0.1, 1e-3, 1e-3, 0.1};
+
+//   const double errorDef = 1.0;  // chi2 (use 0.5 for -lnL)
+
+//   auto fcn_at = [&](const double *x) {
+//	double f = FCN(x);
+//	return std::isfinite(f) ? f : NAN;
+//   };
+
+//   const double f0 = fcn_at(x0);
+//   double step[npar];
+
+//   for (int i = 0; i < npar; ++i) {
+//	const double typical  = std::max(std::abs(x0[i]), scale[i]);
+//	const double fallback = 0.1 * typical;                   // ~10% rule
+//	const double h        = (grid_h[i] > 0) ? grid_h[i] : fallback;
+//	double s = fallback;
+//	if (fixed[i]) { step[i] = s; continue; }
+
+//	// Probe the curvature along axis i (other parameters held at x0)
+//	double d2 = NAN;
+//	double xt[npar];
+//	std::copy(x0, x0 + npar, xt);
+//	const double hp = std::min(h, hi[i] - x0[i]);
+//	const double hm = std::min(h, x0[i] - lo[i]);
+
+//	if (std::isfinite(f0)) {
+//	  if (hp > 0 && hm > 0) {            // central (handles unequal spacing)
+//		xt[i] = x0[i] + hp; double fp = fcn_at(xt);
+//		xt[i] = x0[i] - hm; double fm = fcn_at(xt);
+//		d2 = 2.0 * (hm*fp - (hp + hm)*f0 + hp*fm) / (hp*hm*(hp + hm));
+//	  } else if (hp > 0) {               // at lower bound: one-sided forward
+//		const double hh = 0.5 * hp;
+//		xt[i] = x0[i] + hh;   double f1 = fcn_at(xt);
+//		xt[i] = x0[i] + 2*hh; double f2 = fcn_at(xt);
+//		d2 = (f2 - 2*f1 + f0) / (hh*hh);
+//	  } else if (hm > 0) {               // at upper bound: one-sided backward
+//		const double hh = 0.5 * hm;
+//		xt[i] = x0[i] - hh;   double f1 = fcn_at(xt);
+//		xt[i] = x0[i] - 2*hh; double f2 = fcn_at(xt);
+//		d2 = (f2 - 2*f1 + f0) / (hh*hh);
+//	  }
+//	}
+
+//	if (std::isfinite(d2) && d2 > 0) s = std::sqrt(2.0 * errorDef / d2);
+//	// d2 <= 0 or NaN (flat direction, e.g. dm2/g2 when s22t14 ~ 0): keep fallback
+
+//	s = std::min(s, h);                          // grid already localised the min
+//	s = std::max(s, 1e-3 * scale[i]);            // never ~0 (would be treated as fixed)
+
+//	// Don't start exactly on a limit: the internal sin() transform has zero
+//	// derivative there and MIGRAD can stall. Nudge inside by a fraction of a step.
+//	const double dist = std::min(x0[i] - lo[i], hi[i] - x0[i]);
+//	if (dist <= 0) {
+//	  x0[i] = (x0[i] - lo[i] <= 0) ? lo[i] + 0.1*s : hi[i] - 0.1*s;
+//	} else {
+//	  s = std::min(s, 0.5 * dist);               // keep step well inside bounds
+//	}
+
+//	step[i] = s;
+//   }
+
+//   for (int i = 0; i < npar; ++i) {
+//	if (fixed[i]) {
+//	  min_osc.SetFixedVariable(i, names[i], x0[i]);
+//	} else if (std::isinf(hi[i])) {
+//	  min_osc.SetLowerLimitedVariable(i, names[i], x0[i], step[i], lo[i]);
+//	} else {
+//	  min_osc.SetLimitedVariable(i, names[i], x0[i], step[i], lo[i], hi[i]);
+//	}
+//	cout << TString::Format(" init %-15s  x0 %.6g  grid_h %.6g  step %.6g%s",
+//							names[i], x0[i], grid_h[i], step[i],
+//							fixed[i] ? "  (fixed)" : "") << endl;
+//   }
+
+//   min_osc.Minimize();
+
+//   ///////
+
+//   minimization_status = min_osc.Status();
+//   minimization_chi2   = min_osc.MinValue();
+//   int cov_status      = min_osc.CovMatrixStatus();
+
+//   /// null reference: with t14=0 dm2 and g2 have no effect
+//   double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
+//   double chi2_null = FCN(pars_null);
+//   cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
+
+//   const double *par_val = min_osc.X();
+//   const double *par_err = min_osc.Errors();
+
+//   minimization_dm2_41_val = par_val[0];
+//   minimization_dm2_41_err = par_err[0];
+
+//   minimization_sin2_2theta_14_val = par_val[1];
+//   minimization_sin2_2theta_14_err = par_err[1];
+
+//   minimization_sin2_theta_24_val = par_val[2];
+//   minimization_sin2_theta_24_err = par_err[2];
+
+//   minimization_g2_val = par_val[3];
+//   minimization_g2_err = par_err[3];
+
+//   for (int i = 0; i < npar; ++i) {
+//	if (par_val[i] != par_val[i]) minimization_status = 123;
+//   }
+//   for (int i = 0; i < npar; ++i) {
+//	if (par_err[i] != par_err[i]) minimization_status = 124;
+//   }
+
+//   cout << endl;
+//   // RESULT N status chi2 ttt dm2 g2 err_ttt err_dm2 err_g2
+//   cout << TString::Format(
+//	  "RESULT %2d %2d %.15g %.15g %.15g %.15g %.15g %.15g %.15g",
+//	  meas_index, minimization_status, minimization_chi2,
+//	  minimization_sin2_2theta_14_val, minimization_dm2_41_val,
+//	  minimization_g2_val, minimization_sin2_2theta_14_err,
+//	  minimization_dm2_41_err, minimization_g2_err)
+//	   << endl;
+//   if( minimization_status!=0 || cov_status!=3 ) {
+//	cout<<TString::Format(" WARNING: fit %d not clean: status %d, covariance status %d (3 = accurate)",
+//						  meas_index, minimization_status, cov_status)<<endl;
+//   }
+
+//   for (double g : {0.001, 0.005, 0.05, 0.5, 2.0, 6.0}) {
+//	double p[4] = {0.33, 0.0033, 0.0, g};
+//	cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
+//   }
+// }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////// cccg
 
@@ -1436,6 +1862,15 @@ void TOsc::Set_toy_variations(int num_toys)
 
 
 //////////////////////////////////////////////////////////////////////////////////////////////////// ccp
+void TOsc::Set_apply_POT_GRAD()
+{
+  // same linear map as line 50 of Set_apply_POT()
+  matrix_tosc_eff_newworld_pred_GRAD.ResizeTo(1, default_newworld_rows);
+  matrix_tosc_eff_newworld_pred_GRAD =
+	  matrix_tosc_oscillation_oldworld_pred_GRAD * matrix_tosc_transform;
+  // (if POT scaling is ever re-enabled, scale _GRAD by the same factors as pred)
+}
+
 
 void TOsc::Set_apply_POT()
 {
@@ -1598,6 +2033,178 @@ void TOsc::Set_apply_POT()
   }
 }
 
+
+//////////////////////////// GRAD
+double TOsc::Prob_oscillaion_GRAD(double Etrue, double baseline, int strflag_osc)// ooo
+{
+  double prob = 0;
+
+  // dm2*L/4E = 1.267 * dm2(eV2) * L(m) / E(MeV)
+
+  ///// y = 4 * x * (1-x)
+  ///// x1 = ( 1 - sqrt(1-y) )/2;
+  ///// x2 = ( 1 + sqrt(1-y) )/2;
+  ///// if( fabs(1-y)<1e-6 ) y = 1;
+
+  ///////////////////////////////////////////////// dm2 vs. sin2_2Tue vs. t24
+  ///////////////////////////////////////////////// dm2 vs. sin2_2Tue vs. t24
+  ///////// sin2_2Tue <= sin2_T24
+
+  // double user_sin2_2Tue = tosc_sin2_2theta_14;
+  // double user_sin2_2T14 = user_sin2_2Tue/tosc_sin2_theta_24;
+
+  // double y = user_sin2_2T14;
+  // double x = ( 1 + sqrt(1-y) )/2;// solution of >1/2
+  // //double x = ( 1 - sqrt(1-y) )/2;// solution of <1/2
+
+  // double effective_sin2_theta_14  = x;
+  // double effective_cos2_theta_14  = 1 - effective_sin2_theta_14;
+  // double effective_sin2_2theta_14 = y;
+
+  ///////////////////////////////////////////////// dm2 vs. sin2_2Tee vs. t24
+  ///////////////////////////////////////////////// dm2 vs. sin2_2Tee vs. t24
+
+  double user_sin2_2T14 = tosc_sin2_2theta_14;
+
+  double y = user_sin2_2T14;
+  // double x = ( 1 + sqrt(1-y) )/2;// solution of >1/2
+  double x = ( 1 - sqrt(1-y) )/2;// solution of <1/2
+
+  double effective_sin2_theta_14  = x;
+  double effective_cos2_theta_14  = 1 - effective_sin2_theta_14;
+  double effective_sin2_2theta_14 = user_sin2_2T14;
+
+  ///////////////////////////////////////// dm2 vs. t14 vs. t24
+  ///////////////////////////////////////// dm2 vs. t14 vs. t24
+
+  // double effective_sin2_theta_14  = tosc_sin2_2theta_14;
+  // double effective_cos2_theta_14  = 1 - effective_sin2_theta_14;
+  // double effective_sin2_2theta_14 = 4 * effective_sin2_theta_14 * effective_cos2_theta_14;
+
+  /////////////////////////////////////////nominal
+
+  double sin_Delta = sin( 1.267 * tosc_dm2_41 * baseline/Etrue );
+
+  ///////
+  double sin2_Delta = sin_Delta * sin_Delta;
+  // Invisible Decay
+  double g2 = tosc_g2;
+  /* double g2 = 0; */
+  double Delta = 1.267 * tosc_dm2_41 * baseline / Etrue;
+  double cos_2Delta = cos(2 * Delta);
+
+  const int nue2nue   = 1;
+  const int numu2numu = 2;
+  const int numu2nue  = 3;
+  const int nue2numu  = 4;
+  const int nueNC     = 5;
+  const int numuNC    = 6;
+
+  int flag_osc = strflag_osc;
+  double grad_ttt = 0.0;
+  double grad_dm2 = 0.0;
+  double grad_g2 = 0.0;
+  switch( flag_osc ) {
+  case nue2nue:
+	/* prob = 1 - effective_sin2_2theta_14 * sin2_Delta; */
+	// prob = 0;
+	//prob = 1 - tosc_sin2_2theta_14 * sin2_Delta;
+	break;
+  case numu2numu:
+	grad_ttt = (1 / 2 - sqrt(1 - y) / 2) *
+				   (1 + exp(-0.31675 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) -
+					2 * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+						cos(2.534 * baseline * tosc_dm2_41 / Etrue)) /
+				   (2 * sqrt(1 - y)) -
+			   (1 - exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue))) *
+				   cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (2 * sqrt(1 - y));
+	grad_dm2 = (1 / 2 - sqrt(1 - y) / 2) * (1 / 2 - sqrt(1 - y) / 2) *
+			(-0.31675 * baseline * tosc_g2 * exp(-0.31675 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) /
+				 (M_PI * Etrue) +
+			 0.31675 * baseline * tosc_g2 * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+				 cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue) +
+			 5.068 * baseline * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+				 sin(2.534 * baseline * tosc_dm2_41 / Etrue) / Etrue) -
+		0.158375 * baseline * tosc_g2 * (1 - sqrt(1 - y)) *
+			exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+			cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue) +
+		2.534 * baseline * (1 - sqrt(1 - y)) *
+			(1 - exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue))) *
+			sin(2.534 * baseline * tosc_dm2_41 / Etrue) / Etrue;
+	grad_g2 =
+		(1 / 2 - sqrt(1 - y) / 2) * (1 / 2 - sqrt(1 - y) / 2) *
+			(-0.31675 * baseline * tosc_dm2_41 * exp(-0.31675 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) /
+				 (M_PI * Etrue) +
+			 0.31675 * baseline * tosc_dm2_41 * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+				 cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue)) -
+		0.158375 * baseline * tosc_dm2_41 * (1 - sqrt(1 - y)) *
+			exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+			cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue);
+
+
+	/* prob = 1 - t*(1 - exp(-1 * g2 * Delta / (8 * M_PI)) * cos_2Delta) + (t2/4)*(1 - 2*exp(-1 * g2 * Delta / (8 * M_PI)) * cos_2Delta +exp(-1 * g2 * Delta / (4 * M_PI))); */
+	/* prob = 1 - (u/2)*(1 - exp(-1 * g2 * Delta / (8 * M_PI)) * cos_2Delta) + (u2/16)*(1 - 2*exp(-1 * g2 * Delta / (8 * M_PI)) * cos_2Delta +exp(-1 * g2 * Delta / (4 * M_PI))); */
+
+	break;
+  case numu2nue:
+	/* prob = effective_sin2_2theta_14 * tosc_sin2_theta_24 * sin2_Delta; */
+//	prob = 0;
+	//prob = 1;
+	//prob = tosc_sin2_2theta_14 * sin2_Delta;
+	break;
+  case nue2numu:
+	break;
+  case nueNC:
+	/* prob = 1 - effective_sin2_2theta_14 * ( 1-tosc_sin2_theta_24 ) * sin2_Delta;// theta_34 = 0 */
+	prob = 0;
+	break;
+  case numuNC:
+	// prob = 1 - (effective_cos2_theta_14*effective_cos2_theta_14) *
+	// (4*tosc_sin2_theta_24*(1-tosc_sin2_theta_24)) * sin2_Delta;// theta_34 =
+	// 0 prob = 1 - 2*x*(1 - exp(-1 * g2 * Delta / (8 * M_PI)) * cos_2Delta) +
+	// x*x*(1 - 2*exp(-1 * g2 * Delta / (8 * M_PI)) * cos_2Delta +exp(-1 * g2 *
+	// Delta / (4 * M_PI))); prob = 1;
+		grad_ttt = (1 / 2 - sqrt(1 - y) / 2) *
+				   (1 + exp(-0.31675 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) -
+					2 * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+						cos(2.534 * baseline * tosc_dm2_41 / Etrue)) /
+				   (2 * sqrt(1 - y)) -
+			   (1 - exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue))) *
+				   cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (2 * sqrt(1 - y));
+	grad_dm2 = (1 / 2 - sqrt(1 - y) / 2) * (1 / 2 - sqrt(1 - y) / 2) *
+			(-0.31675 * baseline * tosc_g2 * exp(-0.31675 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) /
+				 (M_PI * Etrue) +
+			 0.31675 * baseline * tosc_g2 * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+				 cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue) +
+			 5.068 * baseline * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+				 sin(2.534 * baseline * tosc_dm2_41 / Etrue) / Etrue) -
+		0.158375 * baseline * tosc_g2 * (1 - sqrt(1 - y)) *
+			exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+			cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue) +
+		2.534 * baseline * (1 - sqrt(1 - y)) *
+			(1 - exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue))) *
+			sin(2.534 * baseline * tosc_dm2_41 / Etrue) / Etrue;
+	grad_g2 =
+		(1 / 2 - sqrt(1 - y) / 2) * (1 / 2 - sqrt(1 - y) / 2) *
+			(-0.31675 * baseline * tosc_dm2_41 * exp(-0.31675 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) /
+				 (M_PI * Etrue) +
+			 0.31675 * baseline * tosc_dm2_41 * exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+				 cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue)) -
+		0.158375 * baseline * tosc_dm2_41 * (1 - sqrt(1 - y)) *
+			exp(-0.158375 * baseline * tosc_dm2_41 * tosc_g2 / (M_PI * Etrue)) *
+			cos(2.534 * baseline * tosc_dm2_41 / Etrue) / (M_PI * Etrue);
+
+	// prob = 1 - tosc_sin2_2theta_14 * sin2_Delta;
+	break;
+  default:
+	cerr<<"ERROR: NAN flag_osc"<<endl; exit(1);
+  }
+  double grad_values[4];
+  return prob;
+}
+
+
+
 //////////////////////////////////////////////////////////////////////////////////////////////////// ccc
 
 double TOsc::Prob_oscillaion(double Etrue, double baseline, int strflag_osc)// ooo
@@ -1739,6 +2346,80 @@ void TOsc::Set_oscillation_base_minus(vector<double> *vec_ratioPOT, vector< vect
   }// for(int isize=0; isize<(int)vec_vec_eventinfo->size(); isize++ )
 }
 
+///////////////////// GRAD
+
+void TOsc::Set_oscillation_base_added_GRAD(vector<double> *vec_ratioPOT, vector< vector<EventInfo> > *vec_vec_eventinfo, int pred_channel_index, TString str_osc_mode)
+{
+  int total_pred_chs = map_tosc_default_h1d_pred.size();
+  if( pred_channel_index > total_pred_chs ) { cerr<<TString::Format(" ERROR: pred_channel_index(%d) > total_pred_chs(%d)", pred_channel_index, total_pred_chs)<<endl; exit(1); }
+
+
+  // for(int isize=0; isize<(int)vec_vec_eventinfo->size(); isize++ ) {
+  //   TH1D *h1d_temp = (TH1D*)map_tosc_default_h1d_pred[pred_channel_index]->Clone("h1d_temp"); h1d_temp->Reset();// define and clear
+
+  //   for(int ievent=0; ievent<(int)vec_vec_eventinfo->at(isize).size(); ievent++) {
+  //     EventInfo info = vec_vec_eventinfo->at(isize).at(ievent);
+  //     double prob = Prob_oscillaion(info.e2e_Etrue, info.e2e_baseline, str_osc_mode);
+  //     h1d_temp->Fill(info.e2e_Ereco, prob * info.e2e_weight_xs);
+  //   }
+
+  //   h1d_temp->Scale( vec_ratioPOT->at(isize) );
+
+  //   ///////
+  //   TMatrixD matrix_temp(1, default_oldworld_rows);
+  //   int bin_index_base = 0;
+  //   if( pred_channel_index > 1 ) { for(int ich=1; ich<pred_channel_index; ich++) bin_index_base += ( map_tosc_default_h1d_pred[ich]->GetNbinsX()+1 ); }
+  //   for(int ibin=1; ibin<=h1d_temp->GetNbinsX()+1; ibin++) { matrix_temp(0, bin_index_base + ibin -1) = h1d_temp->GetBinContent(ibin); }
+  //   matrix_tosc_oscillation_oldworld_pred += matrix_temp;
+
+  //   delete h1d_temp;
+  // }// for(int isize=0; isize<(int)vec_vec_eventinfo->size(); isize++ )
+
+
+  ///////
+
+  int flag_osc = -1;
+  if( str_osc_mode=="nue2nue" )        flag_osc = 1;
+  else if( str_osc_mode=="numu2numu" ) flag_osc = 2;
+  else if( str_osc_mode=="numu2nue" )  flag_osc = 3;
+  else if( str_osc_mode=="nue2numu" )  flag_osc = 4;
+  else if( str_osc_mode=="nueNC")      flag_osc = 5;
+  else if( str_osc_mode=="numuNC")     flag_osc = 6;
+  else flag_osc = -1;
+
+  if( flag_osc==-1 ) {
+	cerr<<" ERROR: flag_osc==-1, str_osc_mode=="<<str_osc_mode<<" ---> Candidates: nue2nue numu2numu numu2nue nue2numu nueNC numuNC"<<endl;
+	exit(1);
+  }
+
+  int line_user = -1;
+  for( auto it_first=vec_vec_eventinfo->begin(); it_first!=vec_vec_eventinfo->end(); it_first++ ) {
+
+	line_user++;
+	TH1D *h1d_temp = (TH1D*)map_tosc_default_h1d_pred[pred_channel_index]->Clone("h1d_temp"); h1d_temp->Reset();// define and clear
+
+	for( auto it_second=it_first->begin(); it_second!=it_first->end(); it_second++ ) {
+	  EventInfo info = (*it_second);
+	  double prob = Prob_oscillaion_GRAD(info.e2e_Etrue, info.e2e_baseline, flag_osc);
+	  h1d_temp->Fill(info.e2e_Ereco, prob * info.e2e_weight_xs);
+	}
+
+	h1d_temp->Scale( vec_ratioPOT->at(line_user) );
+
+	///////
+	TMatrixD matrix_temp(1, default_oldworld_rows);
+	int bin_index_base = 0;
+	if( pred_channel_index > 1 ) { for(int ich=1; ich<pred_channel_index; ich++) bin_index_base += ( map_tosc_default_h1d_pred[ich]->GetNbinsX()+1 ); }
+	for(int ibin=1; ibin<=h1d_temp->GetNbinsX()+1; ibin++) { matrix_temp(0, bin_index_base + ibin -1) = h1d_temp->GetBinContent(ibin); }
+	matrix_tosc_oscillation_oldworld_pred += matrix_temp;
+
+	delete h1d_temp;
+
+  }
+
+}
+
+///////////////
 void TOsc::Set_oscillation_base_added(vector<double> *vec_ratioPOT, vector< vector<EventInfo> > *vec_vec_eventinfo, int pred_channel_index, TString str_osc_mode)
 {
   int total_pred_chs = map_tosc_default_h1d_pred.size();
@@ -1981,6 +2662,198 @@ void TOsc::Apply_oscillation()
 	if( matrix_tosc_oscillation_oldworld_pred(0, idx)<-1 ) {
 	  cout<<endl;
 	  cout<<"Warning: matrix_tosc_oscillation_oldworld_pred(0, idx)<-1 at index "<<idx<<endl;
+	  cout<<endl;
+	}
+  }
+
+  ///////// winxp check with results from framework
+  ///////// winxp check with results from framework
+  ///////// winxp check with results from framework
+
+  /* if( 1 ) {// self-check */
+  /*   int idx_aa = 26*0; */
+  /*   int idx_bb = 26*21;     */
+  /*   for(int idx=1; idx<=26*21; idx++) { */
+  /*     cout<<TString::Format("%3d   %15.6f ---> (origin) %15.6f  (diff) %9.6f,    %15.6f  ---> (origin) %15.6f  (diff) %9.6f", idx, */
+  /*				matrix_tosc_oscillation_oldworld_pred(0, idx_aa  + idx-1),  matrix_tosc_default_oldworld_pred(0, idx_aa  + idx-1), */
+  /*				matrix_tosc_oscillation_oldworld_pred(0, idx_aa  + idx-1) - matrix_tosc_default_oldworld_pred(0, idx_aa  + idx-1), */
+  /*				matrix_tosc_oscillation_oldworld_pred(0, idx_bb  + idx-1),  matrix_tosc_default_oldworld_pred(0, idx_bb  + idx-1), */
+  /*				matrix_tosc_oscillation_oldworld_pred(0, idx_bb  + idx-1) - matrix_tosc_default_oldworld_pred(0, idx_bb  + idx-1) */
+  /*				)<<endl; */
+  /*   } */
+  /* }// if( 0 ) {// self-check */
+}
+
+///////////////////////////////////////// GRAD
+void TOsc::Apply_oscillation_GRAD()
+{
+  //cout<<endl<<" ---> Apply_oscillation"<<endl;
+
+  matrix_tosc_oscillation_oldworld_pred = matrix_tosc_oscillation_base_oldworld_pred;
+
+  /////////////////// same as the ones in void TOsc::Set_oscillation_base(), but use "added" instead of "minus"
+
+  if( flag_apply_oscillation_NuMI ) {
+
+	if( flag_NuMI_nueCC_from_intnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_intnue_scaleFPOT, &vector_vector_NuMI_nueCC_from_intnue_FC_eventinfo, 22, "nue2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_intnue_scaleFPOT, &vector_vector_NuMI_nueCC_from_intnue_PC_eventinfo, 23, "nue2nue");// hack
+	}
+
+	if( flag_NuMI_nueCC_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_overlaynumu_scaleFPOT, &vector_vector_NuMI_nueCC_from_overlaynumu_FC_eventinfo, 22, "numu2numu");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_overlaynumu_scaleFPOT, &vector_vector_NuMI_nueCC_from_overlaynumu_PC_eventinfo, 23, "numu2numu");// hack
+	}
+	if( flag_NuMI_numuCC_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_overlaynumu_scaleFPOT, &vector_vector_NuMI_numuCC_from_overlaynumu_FC_eventinfo, 24, "numu2numu");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_overlaynumu_scaleFPOT, &vector_vector_NuMI_numuCC_from_overlaynumu_PC_eventinfo, 25, "numu2numu");// hack
+	}
+	if( flag_NuMI_CCpi0_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_overlaynumu_scaleFPOT, &vector_vector_NuMI_CCpi0_from_overlaynumu_FC_eventinfo, 26, "numu2numu");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_overlaynumu_scaleFPOT, &vector_vector_NuMI_CCpi0_from_overlaynumu_PC_eventinfo, 27, "numu2numu");// hack
+	}
+	if( flag_NuMI_NCpi0_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_NCpi0_from_overlaynumu_scaleFPOT, &vector_vector_NuMI_NCpi0_from_overlaynumu_eventinfo, 28, "numu2numu");// hack
+	}
+
+
+	if( flag_NuMI_nueCC_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_overlaynueNC_scaleFPOT, &vector_vector_NuMI_nueCC_from_overlaynueNC_FC_eventinfo, 22, "nueNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_overlaynueNC_scaleFPOT, &vector_vector_NuMI_nueCC_from_overlaynueNC_PC_eventinfo, 23, "nueNC");// hack
+	}
+	if( flag_NuMI_nueCC_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_overlaynumuNC_scaleFPOT, &vector_vector_NuMI_nueCC_from_overlaynumuNC_FC_eventinfo, 22, "numuNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_overlaynumuNC_scaleFPOT, &vector_vector_NuMI_nueCC_from_overlaynumuNC_PC_eventinfo, 23, "numuNC");// hack
+	}
+	if( flag_NuMI_numuCC_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_overlaynueNC_scaleFPOT, &vector_vector_NuMI_numuCC_from_overlaynueNC_FC_eventinfo, 24, "nueNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_overlaynueNC_scaleFPOT, &vector_vector_NuMI_numuCC_from_overlaynueNC_PC_eventinfo, 25, "nueNC");// hack
+	}
+	if( flag_NuMI_numuCC_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_overlaynumuNC_scaleFPOT, &vector_vector_NuMI_numuCC_from_overlaynumuNC_FC_eventinfo, 24, "numuNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_overlaynumuNC_scaleFPOT, &vector_vector_NuMI_numuCC_from_overlaynumuNC_PC_eventinfo, 25, "numuNC");// hack
+	}
+	if( flag_NuMI_CCpi0_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_overlaynueNC_scaleFPOT, &vector_vector_NuMI_CCpi0_from_overlaynueNC_FC_eventinfo, 26, "nueNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_overlaynueNC_scaleFPOT, &vector_vector_NuMI_CCpi0_from_overlaynueNC_PC_eventinfo, 27, "nueNC");// hack
+	}
+	if( flag_NuMI_CCpi0_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_overlaynumuNC_scaleFPOT, &vector_vector_NuMI_CCpi0_from_overlaynumuNC_FC_eventinfo, 26, "numuNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_overlaynumuNC_scaleFPOT, &vector_vector_NuMI_CCpi0_from_overlaynumuNC_PC_eventinfo, 27, "numuNC");// hack
+	}
+	if( flag_NuMI_NCpi0_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_NCpi0_from_overlaynueNC_scaleFPOT, &vector_vector_NuMI_NCpi0_from_overlaynueNC_eventinfo, 28, "nueNC");// hack
+	}
+	if( flag_NuMI_NCpi0_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_NCpi0_from_overlaynumuNC_scaleFPOT, &vector_vector_NuMI_NCpi0_from_overlaynumuNC_eventinfo, 28, "numuNC");// hack
+	}
+
+	if( flag_NuMI_nueCC_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_appnue_scaleFPOT, &vector_vector_NuMI_nueCC_from_appnue_FC_eventinfo, 36, "numu2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_nueCC_from_appnue_scaleFPOT, &vector_vector_NuMI_nueCC_from_appnue_PC_eventinfo, 37, "numu2nue");// hack
+	}
+	if( flag_NuMI_numuCC_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_appnue_scaleFPOT, &vector_vector_NuMI_numuCC_from_appnue_FC_eventinfo, 38, "numu2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_numuCC_from_appnue_scaleFPOT, &vector_vector_NuMI_numuCC_from_appnue_PC_eventinfo, 39, "numu2nue");// hack
+	}
+	if( flag_NuMI_CCpi0_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_appnue_scaleFPOT, &vector_vector_NuMI_CCpi0_from_appnue_FC_eventinfo, 40, "numu2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_CCpi0_from_appnue_scaleFPOT, &vector_vector_NuMI_CCpi0_from_appnue_PC_eventinfo, 41, "numu2nue");// hack
+	}
+	if( flag_NuMI_NCpi0_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_NuMI_NCpi0_from_appnue_scaleFPOT, &vector_vector_NuMI_NCpi0_from_appnue_eventinfo, 42, "numu2nue");// hack
+	}
+
+  }// if( flag_apply_oscillation_NuMI )
+
+  /////////
+  /////////
+  /////////
+
+  if( flag_apply_oscillation_BNB ) {
+
+	if( flag_BNB_nueCC_from_intnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_intnue_scaleFPOT, &vector_vector_BNB_nueCC_from_intnue_FC_eventinfo, 1, "nue2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_intnue_scaleFPOT, &vector_vector_BNB_nueCC_from_intnue_PC_eventinfo, 2, "nue2nue");// hack
+	}
+
+	if( flag_BNB_nueCC_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_overlaynumu_scaleFPOT, &vector_vector_BNB_nueCC_from_overlaynumu_FC_eventinfo, 1, "numu2numu");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_overlaynumu_scaleFPOT, &vector_vector_BNB_nueCC_from_overlaynumu_PC_eventinfo, 2, "numu2numu");// hack
+	}
+	if( flag_BNB_numuCC_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_overlaynumu_scaleFPOT, &vector_vector_BNB_numuCC_from_overlaynumu_FC_eventinfo, 3, "numu2numu");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_overlaynumu_scaleFPOT, &vector_vector_BNB_numuCC_from_overlaynumu_PC_eventinfo, 4, "numu2numu");// hack
+	}
+	if( flag_BNB_CCpi0_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_overlaynumu_scaleFPOT, &vector_vector_BNB_CCpi0_from_overlaynumu_FC_eventinfo, 5, "numu2numu");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_overlaynumu_scaleFPOT, &vector_vector_BNB_CCpi0_from_overlaynumu_PC_eventinfo, 6, "numu2numu");// hack
+	}
+	if( flag_BNB_NCpi0_from_overlaynumu ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_NCpi0_from_overlaynumu_scaleFPOT, &vector_vector_BNB_NCpi0_from_overlaynumu_eventinfo, 7, "numu2numu");// hack
+	}
+
+
+	if( flag_BNB_nueCC_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_overlaynueNC_scaleFPOT, &vector_vector_BNB_nueCC_from_overlaynueNC_FC_eventinfo, 1, "nueNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_overlaynueNC_scaleFPOT, &vector_vector_BNB_nueCC_from_overlaynueNC_PC_eventinfo, 2, "nueNC");// hack
+	}
+	if( flag_BNB_nueCC_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_overlaynumuNC_scaleFPOT, &vector_vector_BNB_nueCC_from_overlaynumuNC_FC_eventinfo, 1, "numuNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_overlaynumuNC_scaleFPOT, &vector_vector_BNB_nueCC_from_overlaynumuNC_PC_eventinfo, 2, "numuNC");// hack
+	}
+	if( flag_BNB_numuCC_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_overlaynueNC_scaleFPOT, &vector_vector_BNB_numuCC_from_overlaynueNC_FC_eventinfo, 3, "nueNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_overlaynueNC_scaleFPOT, &vector_vector_BNB_numuCC_from_overlaynueNC_PC_eventinfo, 4, "nueNC");// hack
+	}
+	if( flag_BNB_numuCC_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_overlaynumuNC_scaleFPOT, &vector_vector_BNB_numuCC_from_overlaynumuNC_FC_eventinfo, 3, "numuNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_overlaynumuNC_scaleFPOT, &vector_vector_BNB_numuCC_from_overlaynumuNC_PC_eventinfo, 4, "numuNC");// hack
+	}
+	if( flag_BNB_CCpi0_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_overlaynueNC_scaleFPOT, &vector_vector_BNB_CCpi0_from_overlaynueNC_FC_eventinfo, 5, "nueNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_overlaynueNC_scaleFPOT, &vector_vector_BNB_CCpi0_from_overlaynueNC_PC_eventinfo, 6, "nueNC");// hack
+	}
+	if( flag_BNB_CCpi0_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_overlaynumuNC_scaleFPOT, &vector_vector_BNB_CCpi0_from_overlaynumuNC_FC_eventinfo, 5, "numuNC");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_overlaynumuNC_scaleFPOT, &vector_vector_BNB_CCpi0_from_overlaynumuNC_PC_eventinfo, 6, "numuNC");// hack
+	}
+	if( flag_BNB_NCpi0_from_overlaynueNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_NCpi0_from_overlaynueNC_scaleFPOT, &vector_vector_BNB_NCpi0_from_overlaynueNC_eventinfo, 7, "nueNC");// hack
+	}
+	if( flag_BNB_NCpi0_from_overlaynumuNC ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_NCpi0_from_overlaynumuNC_scaleFPOT, &vector_vector_BNB_NCpi0_from_overlaynumuNC_eventinfo, 7, "numuNC");// hack
+	}
+
+
+	if( flag_BNB_nueCC_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_appnue_scaleFPOT, &vector_vector_BNB_nueCC_from_appnue_FC_eventinfo, 15, "numu2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_nueCC_from_appnue_scaleFPOT, &vector_vector_BNB_nueCC_from_appnue_PC_eventinfo, 16, "numu2nue");// hack
+	}
+	if( flag_BNB_numuCC_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_appnue_scaleFPOT, &vector_vector_BNB_numuCC_from_appnue_FC_eventinfo, 17, "numu2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_numuCC_from_appnue_scaleFPOT, &vector_vector_BNB_numuCC_from_appnue_PC_eventinfo, 18, "numu2nue");// hack
+	}
+	if( flag_BNB_CCpi0_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_appnue_scaleFPOT, &vector_vector_BNB_CCpi0_from_appnue_FC_eventinfo, 19, "numu2nue");// hack
+	  Set_oscillation_base_added_GRAD(&vector_BNB_CCpi0_from_appnue_scaleFPOT, &vector_vector_BNB_CCpi0_from_appnue_PC_eventinfo, 20, "numu2nue");// hack
+	}
+	if( flag_BNB_NCpi0_from_appnue ) {
+	  Set_oscillation_base_added_GRAD(&vector_BNB_NCpi0_from_appnue_scaleFPOT, &vector_vector_BNB_NCpi0_from_appnue_eventinfo, 21, "numu2nue");// hack
+	}
+
+  }// if( flag_apply_oscillation_BNB )
+
+  /////////
+  /////////
+  /////////
+
+  for(int idx=0; idx<default_oldworld_rows; idx++) {
+	if( matrix_tosc_oscillation_oldworld_pred(0, idx)<1e-4 ) matrix_tosc_oscillation_oldworld_pred(0, idx) = 0;// protect
+
+	if( matrix_tosc_oscillation_oldworld_pred(0, idx)<-1 ) {
+	  cout<<endl;
+	  cout<<"GRAD Warning: matrix_tosc_oscillation_oldworld_pred(0, idx)<-1 at index "<<idx<<endl;
 	  cout<<endl;
 	}
   }
