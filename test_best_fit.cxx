@@ -241,13 +241,13 @@ int n_points[3] = {20, 20, 20};   // {n_ttt, n_dm2, n_g2}, same order as the bas
 						osc_test->minimization_sin2_theta_24_val,
 						osc_test->minimization_g2_val};
   // Minigrid Make a chi2 map around the minimization value
-  double p = 5.5;
-  double mini_N = 60;
-  double x0 = pars_fit[1]*(1 - p);
-  double y0 = pars_fit[3]*(1 - p);
-  double xf = pars_fit[1]*(1 + p);
-  double yf = pars_fit[3]*(1 + p);
-  cout << pars_fit[1] << " " << pars_fit[3] << endl;
+  // double p = 5.5;
+  // double mini_N = 60;
+  // double x0 = pars_fit[1]*(1 - p);
+  // double y0 = pars_fit[3]*(1 - p);
+  // double xf = pars_fit[1]*(1 + p);
+  // double yf = pars_fit[3]*(1 + p);
+  // cout << pars_fit[1] << " " << pars_fit[3] << endl;
   // TH2D* mini_grid = new TH2D("minigrid", "chi2 Heatmap;ttt;dm2", mini_N, 0.0332, 0.0338, mini_N, 1e-7, 1e-2);
   // for (int yn = 1; yn <= mini_N; yn++) {
   //	for (int xn = 1; xn <= mini_N; xn++) {

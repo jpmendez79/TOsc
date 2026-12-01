@@ -523,14 +523,16 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
 	double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
 	double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
 	int meas_index) {
-	cout << meas_index <<  " " << init_sin2_2theta_14 << " " << init_dm2_41 << " " << init_g2 << endl;
-  ROOT::Minuit2::Minuit2Minimizer min_osc( ROOT::Minuit2::kMigrad );
+  cout << meas_index << " " << init_sin2_2theta_14 << " " << init_dm2_41 << " "
+	   << init_g2 << endl;
+  ROOT::Minuit2::Minuit2Minimizer min_osc(ROOT::Minuit2::kMigrad);
   min_osc.SetPrintLevel(2);
-  min_osc.SetStrategy(1); //0- cursory, 1- default, 2- thorough yet no more successful
+  min_osc.SetStrategy(2); //0- cursory, 1- default, 2- thorough yet no more successful
   min_osc.SetMaxFunctionCalls(50000);
   min_osc.SetMaxIterations(50000);
   min_osc.SetTolerance(0); // tolerance*2e-3 = edm precision
-  // min_osc.SetTolerance(1e-2); // tolerance*2e-3 = edm precision
+  min_osc.SetPrecision(1e-9);
+  // min_osc.SetTolerance(5e-11); // tolerance*2e-3 = edm pecision
   // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
   // double epsilon breaks the numerical derivatives (spurious negative G2,
   // forced pos-def Hessian).
@@ -565,10 +567,10 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   // min_osc.SetLimitedVariable(3, "g2", init_g2, 0.5, 0, 4*M_PI);
   // min_osc.SetVariable(3, "g2", init_g2, 1.5);
   min_osc.SetVariable(0, "dm2_41", init_dm2_41, 0.1);
-  min_osc.SetVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1);
+  min_osc.SetVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.099);
   min_osc.SetVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1);
-  // min_osc.SetVariable(3, "g2", init_g2, 0.5);
-  min_osc.SetLowerLimitedVariable(3, "g2", init_g2, 0.001, 0);
+  min_osc.SetVariable(3, "g2", init_g2, 1.26);
+  // min_osc.SetLowerLimitedVariable(3, "g2", init_g2, 1.26, 0);
   // min_osc.SetLowerLimitedVariable(3, "log10_g2", std::log10(init_g2), 0.5, 1.08);
 // min_osc.ReleaseParameter(3);
   if( roostr_flag_fixpar.Contains("dm2") ) {
@@ -594,9 +596,9 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   int cov_status      = min_osc.CovMatrixStatus();
 
   /// null reference:with t14=0 dm2 and g2 have no effect
-  double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
-  double chi2_null = FCN(pars_null);
-  cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
+  // double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
+  // double chi2_null = FCN(pars_null);
+  // cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
 
   const double *par_val = min_osc.X();
   const double *par_err = min_osc.Errors();
@@ -643,6 +645,7 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
 		//                         minimization_sin2_2theta_14_err)
 		//      << endl;
 		// RESULT N status chi2 ttt dm2 g2 err_ttt err_dm2 err_g2
+		cout << min_osc.ErrorDef() << endl;
 		cout << TString::Format(
 			"RESULT %2d %2d %.15g %.15g %.15g %.15g %.15g %.15g %.15g",
 			meas_index, minimization_status, minimization_chi2,
@@ -664,10 +667,10 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
 
 	// cout<<TString::Format(" ---> best-fit, status %2d, chi2 %6.4f", minimization_status, minimization_chi2)<<endl;
   }
-  for (double g : {0.001, 0.005, 0.05, 0.5, 2.0, 6.0}) {
-  double p[4] = {0.33, 0.0033, 0.0, g};
-  cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
-}
+//   for (double g : {0.001, 0.005, 0.05, 0.5, 2.0, 6.0}) {
+//   double p[4] = {0.33, 0.0033, 0.0, g};
+//   cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
+// }
 }
 ////// Edits for MINOS
 void TOsc::Minimization_OscPars_FullCov_TEST_MINOS(
