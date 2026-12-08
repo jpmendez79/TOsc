@@ -222,8 +222,10 @@ int main(int argc, char **argv) {
   for (int j = 0; j < bins_eff; j++) {
 	osc_test->matrix_tosc_fitdata_newworld(0, j) = spectrum[j];
   }
-
-
+  TFile truthFile("truth-spectrum.root", "RECREATE");
+  truthFile.cd();
+  osc_test->matrix_tosc_fitdata_newworld.Write("mat_truth");
+  truthFile.Close();
   // cout << meas_index <<  " " << init_ttt << " " << init_dm2_41 << " " <<
   // init_g2 << endl;
 
@@ -231,39 +233,22 @@ int main(int argc, char **argv) {
   double pars_truth[4] = {6.1, 0.33, 0, 7.85};
   double pars_null[4] = {6.1, 0, 0, 7.85};
   double pars_start[4] = {arg_dm2, init_ttt, 0, arg_g2};
-  double chi2_truth = osc_test->FCN(pars_truth);
-  double chi2_null = osc_test->FCN(pars_null);
-  double chi2_start = osc_test->FCN(pars_start);
 int n_points[3] = {20, 20, 20};   // {n_ttt, n_dm2, n_g2}, same order as the bash script
-  osc_test->Minimization_OscPars_FullCov_TEST(arg_dm2, init_ttt, 0, 0, arg_g2, "t24_dm2", index);
+osc_test->Minimization_OscPars_FullCov(arg_dm2, init_ttt, 0, 0, arg_g2, "t24_dm2", index);
   double pars_fit[4] = {osc_test->minimization_dm2_41_val,
 						osc_test->minimization_sin2_2theta_14_val,
 						osc_test->minimization_sin2_theta_24_val,
 						osc_test->minimization_g2_val};
-  // Minigrid Make a chi2 map around the minimization value
-  // double p = 5.5;
-  // double mini_N = 60;
-  // double x0 = pars_fit[1]*(1 - p);
-  // double y0 = pars_fit[3]*(1 - p);
-  // double xf = pars_fit[1]*(1 + p);
-  // double yf = pars_fit[3]*(1 + p);
-  // cout << pars_fit[1] << " " << pars_fit[3] << endl;
-  // TH2D* mini_grid = new TH2D("minigrid", "chi2 Heatmap;ttt;dm2", mini_N, 0.0332, 0.0338, mini_N, 1e-7, 1e-2);
-  // for (int yn = 1; yn <= mini_N; yn++) {
-  //	for (int xn = 1; xn <= mini_N; xn++) {
-  //	  double ttt = mini_grid->GetXaxis()->GetBinCenter(xn);
-  //	  double g2 = mini_grid->GetXaxis()->GetBinCenter(yn);
-  //	  double mini_pars[4] = {arg_dm2, ttt, 0, g2};
-  //		  double mini_chi2 = osc_test->FCN(mini_pars);
-  //		  // cout << osc_test->FCN(mini_pars) << endl;
-  //	  mini_grid->SetBinContent(xn, yn, mini_chi2);
-  //	  // cout << mini_chi2 << endl;
-
-  //	}
-  // }
-  // mini_grid->SaveAs("mini_grid.root");
-
-
+// A best fit histogram object
+  // Setting up a 3v null-osc Generation
+  osc_test->Set_oscillation_pars(pars_fit[0], pars_fit[1],0,0,pars_fit[3]);
+  osc_test->Apply_oscillation();
+  osc_test->Set_apply_POT(); // meas, CV, COV: all ready
+  osc_test->Set_meas2fitdata();
+  TFile fitSpec("bestfit-spectrum.root", "RECREATE");
+  fitSpec.cd();
+  osc_test->matrix_tosc_fitdata_newworld.Write("mat_bestfit");
+  fitSpec.Close();
   if (display) {
 		cout << " enter ctrl+c to end the program" << endl;
 		cout << " enter ctrl+c to end the program" << endl;

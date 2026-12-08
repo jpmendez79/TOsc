@@ -381,145 +381,8 @@ double TOsc::FCN_Pearson_FCnew(const double *par)
 
 ///////
 
-void TOsc::Minimization_OscPars_FullCov(
-	double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
-	double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
-	int meas_index) {
-	cout << meas_index <<  " " << init_sin2_2theta_14 << " " << init_dm2_41 << " " << init_g2 << endl;
-  ROOT::Minuit2::Minuit2Minimizer min_osc( ROOT::Minuit2::kMigrad );
-  min_osc.SetPrintLevel(2);
-  min_osc.SetStrategy(1); //0- cursory, 1- default, 2- thorough yet no more successful
-  min_osc.SetMaxFunctionCalls(50000);
-  min_osc.SetMaxIterations(50000);
-  min_osc.SetTolerance(1e-30); // tolerance*2e-3 = edm precision
-  // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
-  // double epsilon breaks the numerical derivatives (spurious negative G2,
-  // forced pos-def Hessian).
-
-  /// set fitting parameters
-  // ROOT::Math::Functor Chi2Functor_osc(
-  //     [&](const double *par) { return FCN(par); }, // FCN
-  //     4 // number of fitting parameters
-  // );
-
-  ROOT::Math::Functor Chi2Functor_osc(
-  [&](const double *p) {
-	double par[4] = { std::pow(10., p[0]), pow(10,p[1]), p[2], p[3] };
-	return FCN(par);
-  }, 4);
-// min_osc.SetFunction(Chi2Functor_osc);
-
-// bounds: 0.01–100 eV^2; adjust to your sensitivity range
-  min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1,
-							 -1, 2);
-  min_osc.SetLimitedVariable(1, "log10_ttt", std::log10(init_dm2_41), 0.1, -3, 0);
-// min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1, -3, 0);
-  min_osc.SetFunction(Chi2Functor_osc);
-
-  // min_osc.SetLowerLimitedVariable(0, "dm2_41", init_dm2_41, 0.1, 0);
-  // min_osc.SetLimitedVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1, 0, 1);
-  min_osc.SetLimitedVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1, 0, 1);
-  min_osc.SetLimitedVariable(3, "g2", init_g2, 0.5, 0, 4*M_PI);
-  if( roostr_flag_fixpar.Contains("dm2") ) {
-	min_osc.SetFixedVariable( 0, "dm2_41", init_dm2_41 );
-  }
-  if( roostr_flag_fixpar.Contains("t14") ) {
-	min_osc.SetFixedVariable( 1, "sin2_2theta_14", init_sin2_2theta_14 );
-  }
-  if( roostr_flag_fixpar.Contains("t24") ) {
-	min_osc.SetFixedVariable( 2, "sin2_theta_24", init_sin2_theta_24 );
-  }
-  if( roostr_flag_fixpar.Contains("g2") ) {
-	min_osc.SetFixedVariable( 3, "g2", init_g2 );
-  }
-
-  min_osc.Minimize();
-
-  ///////
-
-  minimization_status = min_osc.Status();
-  minimization_chi2   = min_osc.MinValue();
-  int cov_status      = min_osc.CovMatrixStatus();
-
-  /// null reference: with t14=0 dm2 and g2 have no effect
-  double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
-  double chi2_null = FCN(pars_null);
-  cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
-
-  const double *par_val = min_osc.X();
-  const double *par_err = min_osc.Errors();
-
-  minimization_dm2_41_val = std::pow(10., par_val[0]);
-  minimization_dm2_41_err = par_err[0]; // error on log10(dm2), or store
-  //
-  minimization_sin2_2theta_14_val = std::pow(10., par_val[1]);
-  minimization_sin2_2theta_14_err = par_err[1];   // error on log10(dm2), or store
-//
-// 10^(x-σ), 10^(x+σ) as an asymmetric interval
-  // minimization_dm2_41_val = par_val[0];
-  // minimization_dm2_41_err = par_err[0];
-
-  // minimization_sin2_2theta_14_val = par_val[1];
-  // minimization_sin2_2theta_14_err = par_err[1];
-
-  minimization_sin2_theta_24_val = par_val[2];
-  minimization_sin2_theta_24_err = par_err[2];
-
-  minimization_g2_val = par_val[3];
-  minimization_g2_err = par_err[3];
-
-  if( par_val[0]!=par_val[0] ) minimization_status = 123;
-  if( par_val[1]!=par_val[1] ) minimization_status = 123;
-  if (par_val[2] != par_val[2])
-	minimization_status = 123;
-  if( par_val[3]!=par_val[3] ) minimization_status = 123;
-  if( par_err[0]!=par_err[0] ) minimization_status = 124;
-  if( par_err[1]!=par_err[1] ) minimization_status = 124;
-  if (par_err[2] != par_err[2])
-	minimization_status = 124;
-  if( par_err[3]!=par_err[3] ) minimization_status = 124;
-
-  if( 1 ) {
-	cout<<endl;
-		// cout << TString::Format(" RESULT minimization, status %2d, chi2
-		// %6.4f, dm2 "
-		//                         "%4.2f +/- %4.2f, s22t14 %5.3f +/- %5.3f",
-		//                         minimization_status, minimization_chi2,
-		//                         minimization_dm2_41_val,
-		//                         minimization_dm2_41_err,
-		//                         minimization_sin2_2theta_14_val,
-		//                         minimization_sin2_2theta_14_err)
-		//      << endl;
-		// RESULT N status chi2 ttt dm2 g2 err_ttt err_dm2 err_g2
-		cout << TString::Format(
-			"RESULT %2d %2d %.15g %.15g %.15g %.15g %.15g %.15g %.15g",
-			meas_index, minimization_status, minimization_chi2,
-			minimization_sin2_2theta_14_val, minimization_dm2_41_val,
-			minimization_g2_val, minimization_sin2_2theta_14_err,
-			minimization_dm2_41_err, minimization_g2_err)
-	 << endl;
-		// cout << TString::Format(
-		//						"RESULT %2d %2d %6.4f %5.3f %4.2f %4.2f %5.3f %4.2f %4.2f",
-		//	meas_index, minimization_status, minimization_chi2,
-		//	minimization_sin2_2theta_14_val, minimization_dm2_41_val,
-		//	minimization_g2_val, minimization_sin2_2theta_14_err,
-		//	minimization_dm2_41_err, minimization_g2_err)
-		//   <<endl;
-		if( minimization_status!=0 || cov_status!=3 ) {
-		  cout<<TString::Format(" WARNING: fit %d not clean: status %d, covariance status %d (3 = accurate)",
-								meas_index, minimization_status, cov_status)<<endl;
-		}
-
-	// cout<<TString::Format(" ---> best-fit, status %2d, chi2 %6.4f", minimization_status, minimization_chi2)<<endl;
-  }
-  for (double g : {0.001, 0.005, 0.05, 0.5, 2.0, 6.0}) {
-  double p[4] = {0.33, 0.0033, 0.0, g};
-  cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
-}
-}
-
 // Testing
-void TOsc::Minimization_OscPars_FullCov_TEST(
+void TOsc::Minimization_OscPars_FullCov(
 	double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
 	double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
 	int meas_index) {
@@ -530,9 +393,9 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   min_osc.SetStrategy(2); //0- cursory, 1- default, 2- thorough yet no more successful
   min_osc.SetMaxFunctionCalls(50000);
   min_osc.SetMaxIterations(50000);
-  min_osc.SetTolerance(0); // tolerance*2e-3 = edm precision
-  min_osc.SetPrecision(1e-9);
-  // min_osc.SetTolerance(5e-11); // tolerance*2e-3 = edm pecision
+  // min_osc.SetTolerance(1e-4); // tolerance*2e-3 = edm precision
+  // min_osc.SetPrecision(1e-9);
+  min_osc.SetTolerance(1e-2); // tolerance*2e-3 = edm pecision
   // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
   // double epsilon breaks the numerical derivatives (spurious negative G2,
   // forced pos-def Hessian).
@@ -546,33 +409,13 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   return std::isfinite(chi2) ? chi2 : 1e30;}, // FCN
    4 // number of fitting parameters
  );
-
-  // ROOT::Math::Functor Chi2Functor_osc(
-  // [&](const double *p) {
-  //	double par[4] = { p[0], p[1], p[2], pow(10.,p[3]) };
-  //	return FCN(par);
-  // }, 4);
-// min_osc.SetFunction(Chi2Functor_osc);
-
-// bounds: 0.01–100 eV^2; adjust to your sensitivity range
-  // min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1,
-  //							 -1, 2);
-  // min_osc.SetLimitedVariable(1, "log10_ttt", std::log10(init_dm2_41), 0.1, -3, 0);
-// min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1, -3, 0);
   min_osc.SetFunction(Chi2Functor_osc);
 
-  // min_osc.SetLowerLimitedVariable(0, "dm2_41", init_dm2_41, 0.1, 0);
-  // min_osc.SetLimitedVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1, 0, 1);
-  // min_osc.SetLimitedVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1, 0, 1);
-  // min_osc.SetLimitedVariable(3, "g2", init_g2, 0.5, 0, 4*M_PI);
-  // min_osc.SetVariable(3, "g2", init_g2, 1.5);
   min_osc.SetVariable(0, "dm2_41", init_dm2_41, 0.1);
   min_osc.SetVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.099);
   min_osc.SetVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1);
-  min_osc.SetVariable(3, "g2", init_g2, 1.26);
-  // min_osc.SetLowerLimitedVariable(3, "g2", init_g2, 1.26, 0);
-  // min_osc.SetLowerLimitedVariable(3, "log10_g2", std::log10(init_g2), 0.5, 1.08);
-// min_osc.ReleaseParameter(3);
+  min_osc.SetVariable(3, "g2", init_g2, 0.1);
+
   if( roostr_flag_fixpar.Contains("dm2") ) {
 	min_osc.SetFixedVariable( 0, "dm2_41", init_dm2_41 );
   }
@@ -585,7 +428,6 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   if( roostr_flag_fixpar.Contains("g2") ) {
 	min_osc.SetFixedVariable( 3, "g2", init_g2 );
   }
-  // min_osc.SetVariableStepSize(3, 0.001);
 
   min_osc.Minimize();
 
@@ -595,19 +437,9 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
   minimization_chi2   = min_osc.MinValue();
   int cov_status      = min_osc.CovMatrixStatus();
 
-  /// null reference:with t14=0 dm2 and g2 have no effect
-  // double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
-  // double chi2_null = FCN(pars_null);
-  // cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
-
   const double *par_val = min_osc.X();
   const double *par_err = min_osc.Errors();
 
-  // //
-  // minimization_sin2_2theta_14_val = std::pow(10., par_val[1]);
-  // minimization_sin2_2theta_14_err = par_err[1];   // error on log10(dm2), or store
-//
-// 10^(x-σ), 10^(x+σ) as an asymmetric interval
   minimization_dm2_41_val = par_val[0];
   minimization_dm2_41_err = par_err[0];
 
@@ -635,16 +467,6 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
 
   if( 1 ) {
 	cout<<endl;
-		// cout << TString::Format(" RESULT minimization, status %2d, chi2
-		// %6.4f, dm2 "
-		//                         "%4.2f +/- %4.2f, s22t14 %5.3f +/- %5.3f",
-		//                         minimization_status, minimization_chi2,
-		//                         minimization_dm2_41_val,
-		//                         minimization_dm2_41_err,
-		//                         minimization_sin2_2theta_14_val,
-		//                         minimization_sin2_2theta_14_err)
-		//      << endl;
-		// RESULT N status chi2 ttt dm2 g2 err_ttt err_dm2 err_g2
 		cout << min_osc.ErrorDef() << endl;
 		cout << TString::Format(
 			"RESULT %2d %2d %.15g %.15g %.15g %.15g %.15g %.15g %.15g",
@@ -653,237 +475,12 @@ void TOsc::Minimization_OscPars_FullCov_TEST(
 			minimization_g2_val, minimization_sin2_2theta_14_err,
 			minimization_dm2_41_err, minimization_g2_err)
 	 << endl;
-		// cout << TString::Format(
-		//						"RESULT %2d %2d %6.4f %5.3f %4.2f %4.2f %5.3f %4.2f %4.2f",
-		//	meas_index, minimization_status, minimization_chi2,
-		//	minimization_sin2_2theta_14_val, minimization_dm2_41_val,
-		//	minimization_g2_val, minimization_sin2_2theta_14_err,
-		//	minimization_dm2_41_err, minimization_g2_err)
-		//   <<endl;
 		if( minimization_status!=0 || cov_status!=3 ) {
 		  cout<<TString::Format(" WARNING: fit %d not clean: status %d, covariance status %d (3 = accurate)",
 								meas_index, minimization_status, cov_status)<<endl;
 		}
-
-	// cout<<TString::Format(" ---> best-fit, status %2d, chi2 %6.4f", minimization_status, minimization_chi2)<<endl;
-  }
-//   for (double g : {0.001, 0.005, 0.05, 0.5, 2.0, 6.0}) {
-//   double p[4] = {0.33, 0.0033, 0.0, g};
-//   cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
-// }
-}
-////// Edits for MINOS
-void TOsc::Minimization_OscPars_FullCov_TEST_MINOS(
-	double init_dm2_41, double init_sin2_2theta_14, double init_sin2_theta_24,
-	double init_sin2_theta_34, double init_g2, TString roostr_flag_fixpar,
-	int meas_index) {
-	cout << meas_index <<  " " << init_sin2_2theta_14 << " " << init_dm2_41 << " " << init_g2 << endl;
-  ROOT::Minuit2::Minuit2Minimizer min_osc( ROOT::Minuit2::kMigrad );
-  min_osc.SetPrintLevel(2);
-  min_osc.SetStrategy(1); //0- cursory, 1- default, 2- thorough yet no more successful
-  min_osc.SetMaxFunctionCalls(50000);   // also the call budget for each MINOS side
-  min_osc.SetMaxIterations(50000);
-  min_osc.SetTolerance(1e-30); // tolerance*2e-3 = edm precision
-  // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
-  // double epsilon breaks the numerical derivatives (spurious negative G2,
-  // forced pos-def Hessian).
-  min_osc.SetErrorDef(1.0); // chi2 fit: MINOS/HESSE errors at delta-chi2 = 1
-
-  /// set fitting parameters
-  int ncall = 0;
- ROOT::Math::Functor Chi2Functor_osc([&](const double *par) {
-	double chi2 = FCN(par);
-	cout << TString::Format("CALL %5d  dm2 %.6g  s22t14 %.6g  s2t24 %.6g  g2 %.6g  chi2 %.10g",
-							++ncall, par[0], par[1], par[2], par[3], chi2) << endl;
-  return std::isfinite(chi2) ? chi2 : 1e30;}, // FCN
-   4 // number of fitting parameters
- );
-
-//   ROOT::Math::Functor Chi2Functor_osc(
-//   [&](const double *p) {
-//	double par[4] = { std::pow(10., p[0]), pow(10,p[1]), p[2], p[3] };
-//	return FCN(par);
-//   }, 4);
-// min_osc.SetFunction(Chi2Functor_osc);
-
-// bounds: 0.01–100 eV^2; adjust to your sensitivity range
-  // min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1,
-  //							 -1, 2);
-  // min_osc.SetLimitedVariable(1, "log10_ttt", std::log10(init_dm2_41), 0.1, -3, 0);
-// min_osc.SetLimitedVariable(0, "log10_dm2_41", std::log10(init_dm2_41), 0.1, -3, 0);
-  min_osc.SetFunction(Chi2Functor_osc);
-
-  // min_osc.SetLowerLimitedVariable(0, "dm2_41", init_dm2_41, 0.1, 0);
-  // min_osc.SetLimitedVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1, 0, 1);
-  // min_osc.SetLimitedVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1, 0, 1);
-  // min_osc.SetLimitedVariable(3, "g2", init_g2, 0.5, 0, 4*M_PI);
-  // min_osc.SetVariable(3, "g2", init_g2, 1.5);
-  min_osc.SetVariable(0, "dm2_41", init_dm2_41, 0.1);
-  min_osc.SetVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.1);
-  min_osc.SetVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1);
-  // min_osc.SetVariable(3, "g2", init_g2, 0.5);
-  min_osc.SetLowerLimitedVariable(3, "g2", init_g2, 0.5, 0);
-// min_osc.ReleaseParameter(3);
-  if( roostr_flag_fixpar.Contains("dm2") ) {
-	min_osc.SetFixedVariable( 0, "dm2_41", init_dm2_41 );
-  }
-  if( roostr_flag_fixpar.Contains("t14") ) {
-	min_osc.SetFixedVariable( 1, "sin2_2theta_14", init_sin2_2theta_14 );
-  }
-  if( roostr_flag_fixpar.Contains("t24") ) {
-	min_osc.SetFixedVariable( 2, "sin2_theta_24", init_sin2_theta_24 );
-  }
-  if( roostr_flag_fixpar.Contains("g2") ) {
-	min_osc.SetFixedVariable( 3, "g2", init_g2 );
-  }
-
-  min_osc.Minimize();
-
-  ///////
-
-  minimization_status = min_osc.Status();
-  minimization_chi2   = min_osc.MinValue();
-  int cov_status      = min_osc.CovMatrixStatus();
-
-  /// null reference: with t14=0 dm2 and g2 have no effect
-  double pars_null[4] = {init_dm2_41, 0, 0, init_g2};
-  double chi2_null = FCN(pars_null);
-  cout<<TString::Format(" ---> chi2 null (t14=0) %8.4f, best fit %8.4f", chi2_null, minimization_chi2)<<endl;
-
-  // Copy the Migrad minimum and HESSE errors now: X() and Errors() point at the
-  // minimizer's internal state, which MINOS can update if it finds a new minimum.
-  const int npar = 4;
-  double best_val[npar], hesse_err[npar];
-  for (int i = 0; i < npar; i++) {
-	best_val[i]  = min_osc.X()[i];
-	hesse_err[i] = min_osc.Errors()[i];
-  }
-  const double *par_val = best_val;
-  const double *par_err = hesse_err;
-
-  // minimization_dm2_41_val = std::pow(10., par_val[0]);
-  // minimization_dm2_41_err = par_err[0]; // error on log10(dm2), or store
-  // //
-  // minimization_sin2_2theta_14_val = std::pow(10., par_val[1]);
-  // minimization_sin2_2theta_14_err = par_err[1];   // error on log10(dm2), or store
-//
-// 10^(x-σ), 10^(x+σ) as an asymmetric interval
-  minimization_dm2_41_val = par_val[0];
-  minimization_dm2_41_err = par_err[0];
-
-  minimization_sin2_2theta_14_val = par_val[1];
-  minimization_sin2_2theta_14_err = par_err[1];
-
-  minimization_sin2_theta_24_val = par_val[2];
-  minimization_sin2_theta_24_err = par_err[2];
-
-  minimization_g2_val = par_val[3];
-  minimization_g2_err = par_err[3];
-
-  if( par_val[0]!=par_val[0] ) minimization_status = 123;
-  if( par_val[1]!=par_val[1] ) minimization_status = 123;
-  if (par_val[2] != par_val[2])
-	minimization_status = 123;
-  if( par_val[3]!=par_val[3] ) minimization_status = 123;
-  if( par_err[0]!=par_err[0] ) minimization_status = 124;
-  if( par_err[1]!=par_err[1] ) minimization_status = 124;
-  if (par_err[2] != par_err[2])
-	minimization_status = 124;
-  if( par_err[3]!=par_err[3] ) minimization_status = 124;
-
-  if( 1 ) {
-	cout<<endl;
-		// cout << TString::Format(" RESULT minimization, status %2d, chi2
-		// %6.4f, dm2 "
-		//                         "%4.2f +/- %4.2f, s22t14 %5.3f +/- %5.3f",
-		//                         minimization_status, minimization_chi2,
-		//                         minimization_dm2_41_val,
-		//                         minimization_dm2_41_err,
-		//                         minimization_sin2_2theta_14_val,
-		//                         minimization_sin2_2theta_14_err)
-		//      << endl;
-		// RESULT N status chi2 ttt dm2 g2 err_ttt err_dm2 err_g2   (HESSE errors)
-		cout << TString::Format(
-			"RESULT %2d %2d %.15g %.15g %.15g %.15g %.15g %.15g %.15g",
-			meas_index, minimization_status, minimization_chi2,
-			minimization_sin2_2theta_14_val, minimization_dm2_41_val,
-			minimization_g2_val, minimization_sin2_2theta_14_err,
-			minimization_dm2_41_err, minimization_g2_err)
-	 << endl;
-		// cout << TString::Format(
-		//						"RESULT %2d %2d %6.4f %5.3f %4.2f %4.2f %5.3f %4.2f %4.2f",
-		//	meas_index, minimization_status, minimization_chi2,
-		//	minimization_sin2_2theta_14_val, minimization_dm2_41_val,
-		//	minimization_g2_val, minimization_sin2_2theta_14_err,
-		//	minimization_dm2_41_err, minimization_g2_err)
-		//   <<endl;
-		if( minimization_status!=0 || cov_status!=3 ) {
-		  cout<<TString::Format(" WARNING: fit %d not clean: status %d, covariance status %d (3 = accurate)",
-								meas_index, minimization_status, cov_status)<<endl;
-		}
-
-	// cout<<TString::Format(" ---> best-fit, status %2d, chi2 %6.4f", minimization_status, minimization_chi2)<<endl;
-  }
-
-  /////// MINOS: delta-chi2 = 1 crossings, profiling the other free parameters
-  //
-  // Run only if Migrad converged (MINOS needs a valid minimum to start from).
-  // MinosStatus codes (Minuit2Minimizer):
-  //   0 ok
-  //   1 call limit reached for lower error   2 call limit reached for upper error
-  //   3 new minimum found for lower error    4 new minimum found for upper error
-  //   5 any other failure
-  // A crossing beyond a parameter limit is reported as invalid; for g2 (lower
-  // limit 0) that means "no lower bound above 0": quote an upper limit only.
-  //
-  // MINOS lines:
-  // MINOS N ipar name val errLow errUp valid minos_status at_lower_limit
-  const char *par_name[npar] = {"dm2_41", "sin2_2theta_14", "sin2_theta_24", "g2"};
-  double minos_lo[npar] = {0}, minos_up[npar] = {0};
-  bool   minos_ok[npar] = {false};
-
-  if( minimization_status == 0 ) {
-	cout << endl << " ---> MINOS" << endl;
-	for (int i = 0; i < npar; i++) {
-	  if( min_osc.IsFixedVariable(i) ) continue;
-
-	  double err_lo = 0, err_up = 0;
-	  minos_ok[i] = min_osc.GetMinosError(i, err_lo, err_up);
-	  int minos_status = min_osc.MinosStatus();
-	  minos_lo[i] = err_lo; // negative number
-	  minos_up[i] = err_up;
-
-	  // g2 has a lower limit at 0: flag when the lower interval runs into it
-	  bool at_lower_limit = (i == 3) && (best_val[i] + err_lo <= 1e-12);
-
-	  cout << TString::Format("MINOS %2d %d %-15s %.15g %.15g %.15g %d %d %d",
-							  meas_index, i, par_name[i], best_val[i],
-							  err_lo, err_up, (int)minos_ok[i], minos_status,
-							  (int)at_lower_limit) << endl;
-
-	  if( minos_status == 3 || minos_status == 4 ) {
-		cout << TString::Format(" WARNING: MINOS found a new minimum for %s; "
-								"Migrad result is not the global minimum, re-run the fit from there",
-								par_name[i]) << endl;
-	  }
-	}
-  } else {
-	cout << TString::Format(" WARNING: MINOS skipped for fit %d (Migrad status %d)",
-							meas_index, minimization_status) << endl;
-  }
-
-  /////// g2 scan at the Migrad best fit
-  // (was hard-coded {0.33, 0.0033, 0, g}: s22t14 = 0.0033 is 10x below the
-  // best fit, which is why the scan sat near the null chi2)
-  for (double g : {0.001, 0.005, 0.05, 0.5, 2.0, 6.0}) {
-	double p[4] = {best_val[0], best_val[1], best_val[2], g};
-	cout << TString::Format("g2 %6.3f  chi2 %12.4e", g, FCN(p)) << endl;
   }
 }
-
-// Testing with updated step size
-// Requires: #include <cmath>  #include <algorithm>
-// Requires: #include <cmath>  #include <algorithm>
 
 ///////////////////////////////////////////////////////////////////////////////
 // Coarse-scan grid definition (C++ port of the bash scan script)
