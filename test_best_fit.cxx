@@ -222,7 +222,7 @@ int main(int argc, char **argv) {
   for (int j = 0; j < bins_eff; j++) {
 	osc_test->matrix_tosc_fitdata_newworld(0, j) = spectrum[j];
   }
-  TFile truthFile("truth-spectrum.root", "RECREATE");
+  TFile truthFile("output/truth-spectrum.root", "RECREATE");
   truthFile.cd();
   osc_test->matrix_tosc_fitdata_newworld.Write("mat_truth");
   truthFile.Close();
@@ -245,7 +245,7 @@ osc_test->Minimization_OscPars_FullCov(arg_dm2, init_ttt, 0, 0, arg_g2, "t24_dm2
   osc_test->Apply_oscillation();
   osc_test->Set_apply_POT(); // meas, CV, COV: all ready
   osc_test->Set_meas2fitdata();
-  TFile fitSpec("bestfit-spectrum.root", "RECREATE");
+  TFile fitSpec("output/bestfit-spectrum.root", "RECREATE");
   fitSpec.cd();
   osc_test->matrix_tosc_fitdata_newworld.Write("mat_bestfit");
   fitSpec.Close();

@@ -394,8 +394,8 @@ void TOsc::Minimization_OscPars_FullCov(
   min_osc.SetMaxFunctionCalls(50000);
   min_osc.SetMaxIterations(50000);
   // min_osc.SetTolerance(1e-4); // tolerance*2e-3 = edm precision
-  // min_osc.SetPrecision(1e-9);
-  min_osc.SetTolerance(1e-2); // tolerance*2e-3 = edm pecision
+  min_osc.SetPrecision(1e-9);
+  min_osc.SetTolerance(1e-11); // tolerance*2e-3 = edm pecision
   // No SetPrecision: Minuit2 estimates the FCN precision itself; a value below
   // double epsilon breaks the numerical derivatives (spurious negative G2,
   // forced pos-def Hessian).
@@ -414,7 +414,7 @@ void TOsc::Minimization_OscPars_FullCov(
   min_osc.SetVariable(0, "dm2_41", init_dm2_41, 0.1);
   min_osc.SetVariable(1, "sin2_2theta_14", init_sin2_2theta_14, 0.099);
   min_osc.SetVariable(2, "sin2_theta_24", init_sin2_theta_24, 0.1);
-  min_osc.SetVariable(3, "g2", init_g2, 0.1);
+  min_osc.SetVariable(3, "g2", init_g2, 1.26);
 
   if( roostr_flag_fixpar.Contains("dm2") ) {
 	min_osc.SetFixedVariable( 0, "dm2_41", init_dm2_41 );
