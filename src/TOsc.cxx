@@ -480,6 +480,20 @@ void TOsc::Minimization_OscPars_FullCov(
 								meas_index, minimization_status, cov_status)<<endl;
 		}
   }
+	double pars_fit[4] = {minimization_dm2_41_val,
+						minimization_sin2_2theta_14_val,
+						0,
+						minimization_g2_val};
+// A best fit histogram object
+  // Setting up a 3v null-osc Generation
+  Set_oscillation_pars(pars_fit[0], pars_fit[1],0,0,pars_fit[3]);
+
+  TString debug_fit = TString::Format("DEBUG: bestfit %.15g %.15g %.15g", pars_fit[0], pars_fit[1], pars_fit[3] );
+  cout << debug_fit << endl;
+  TFile fitSpec("output/bestfit-spectrum.root", "RECREATE");
+  fitSpec.cd();
+  matrix_tosc_chi2_pred.Write("matrix");
+  fitSpec.Close();
 }
 
 ///////////////////////////////////////////////////////////////////////////////

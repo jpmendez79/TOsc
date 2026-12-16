@@ -169,86 +169,94 @@ int main(int argc, char **argv) {
   // double seed_val_dm2 = 7.3;
   // double seed_val_ttt = 0.23;
   // double seed_val_g2 = 2.5 * m_pi;
-  // double pars_test_meas[3] = {seed_val_dm2, seed_val_ttt, seed_val_g2};
+  // double pars_test_meas[4] = {arg_dm2, init_ttt, 0, arg_g2};
+  // double pars_nullosc[4] = {0, 0, 0, 0};
 
+  // Testing prob_oscillaion with a dirty dirty hack
+  osc_test->Set_oscillation_pars(arg_dm2, init_ttt, 0, 0, arg_g2);
+  double length = 470;
+  int flag = 2;
+  cout << "PROB" << endl;
+  for (int i = 0; i < 26; i++) {
+	double energy = i * 100;
+	if (energy == 0)
+	  energy = 1e-20; // Fix for nan
+	double prob = osc_test->Prob_oscillaion(energy, length,flag);
+		cout << prob << ",";
+  }
+  cout << "END PROB" << endl;
   // //	// generate the test measurement asimov
-  // osc_test->set_oscillation_pars(pars_test_meas[0], pars_test_meas[1], 0, 0, pars_test_meas[2]);
-  // osc_test->apply_oscillation();
-  // osc_test->set_apply_pot(); // meas, cv, cov: all ready
-  // osc_test->set_toy_variations(1);
-  // osc_test->set_toy2fitdata(1);
-  // osc_test->Set_asimov2fitdata(); // Set the asimov generated prediction as the test prediction
+  // osc_test->Set_oscillation_pars(arg_dm2, init_ttt, 0, 0, arg_g2);
+  // osc_test->Apply_oscillation();
+  // osc_test->Set_apply_POT(); // meas, CV, COV: all ready
+  // osc_test->Set_meas2fitdata();
+  // Null Osc
+//   osc_test->FCN_Pearson_FCnew(pars_nullosc);
+//   TMatrixD null_pred = osc_test->matrix_tosc_chi2_pred;
+//   // null_pred.Print();
+// cout << null_pred.GetNoElements() <<endl;
+//   osc_test->FCN_Pearson_FCnew(pars_test_meas);
+//   TMatrixD osc_pred = osc_test->matrix_tosc_chi2_pred;
+//   // osc_pred.Print();
+//   cout << osc_pred.GetNoElements() <<endl;
+//   // ElementDiv overwrites its first argument, so divide a copy to keep A unchanged
+//    TMatrixD matrix_probability(osc_pred);
+//    ElementDiv(matrix_probability, null_pred);      // C(i,j) = A(i,j) / B(i,j)
+//   TFile oscProbFile("output/osc-prob.root", "RECREATE");
+//   oscProbFile.cd();
+//   matrix_probability.Write("probability");
+//   oscProbFile.Close();
 
+  // osc_test->matrix_tosc_fitdata_newworld
 
   // Load the psuedo from file
   // TString specpath =
   // "jpmendez_presave_spectrums_dm2-6.1_ttt-0.33_g2-2.5pi.root";
   // TString specpath = "jpmendez_presave.root";
-  TFile *inputfile_toydata_cv = TFile::Open(specpath, "READ");
+  // TFile *inputfile_toydata_cv = TFile::Open(specpath, "READ");
 
-  if (!inputfile_toydata_cv || inputfile_toydata_cv->IsZombie()) {
-	std::cerr << "Error: cannot open input file\n";
-	return 1;
-  }
+  // if (!inputfile_toydata_cv || inputfile_toydata_cv->IsZombie()) {
+  //	std::cerr << "Error: cannot open input file\n";
+  //	return 1;
+  // }
 
-  TTree *tree_toydata = (TTree *)inputfile_toydata_cv->Get("tree_toydata");
+  // TTree *tree_toydata = (TTree *)inputfile_toydata_cv->Get("tree_toydata");
 
-  if (!tree_toydata) {
-	std::cerr << "Error: tree_toydata not found\n";
-	return 1;
-  }
+  // if (!tree_toydata) {
+  //	std::cerr << "Error: tree_toydata not found\n";
+  //	return 1;
+  // }
 
-  TTreeReader reader(tree_toydata);
-  TTreeReaderValue<vector<double>> vec_toydata_spectrum(reader,
-														"vec_toydata_spectrum");
+  // TTreeReader reader(tree_toydata);
+  // TTreeReaderValue<vector<double>> vec_toydata_spectrum(reader,
+  //														"vec_toydata_spectrum");
 
-  vector<vector<double>> spectrum_cache;
-  while (reader.Next()) {
-	spectrum_cache.push_back(*vec_toydata_spectrum);
-  }
-  inputfile_toydata_cv->Close();
+  // vector<vector<double>> spectrum_cache;
+  // while (reader.Next()) {
+  //	spectrum_cache.push_back(*vec_toydata_spectrum);
+  // }
+  // inputfile_toydata_cv->Close();
 
-  cout << "Cached entries: " << spectrum_cache.size() << endl;
-  const int N = spectrum_cache.size();
+  // cout << "Cached entries: " << spectrum_cache.size() << endl;
+  // const int N = spectrum_cache.size();
 
-  if (index < 0 || index >= N) {
-	std::cerr << "Error: index " << index << " out of range [0, " << N - 1 << "]\n";
-	return 1;
-  }
+  // if (index < 0 || index >= N) {
+  //	std::cerr << "Error: index " << index << " out of range [0, " << N - 1 << "]\n";
+  //	return 1;
+  // }
 
   // Set psuedo to fit spectrum (FCN only uses the BNB bins 0..26*7-1)
-  int bins_eff = 26 * 7;
-  auto &spectrum = spectrum_cache[index];
-  for (int j = 0; j < bins_eff; j++) {
-	osc_test->matrix_tosc_fitdata_newworld(0, j) = spectrum[j];
-  }
-  TFile truthFile("output/truth-spectrum.root", "RECREATE");
-  truthFile.cd();
-  osc_test->matrix_tosc_fitdata_newworld.Write("mat_truth");
-  truthFile.Close();
+  // int bins_eff = 26 * 7;
+  // auto &spectrum = spectrum_cache[index];
+  // for (int j = 0; j < bins_eff; j++) {
+  //	osc_test->matrix_tosc_fitdata_newworld(0, j) = spectrum[j];
+  // }
   // cout << meas_index <<  " " << init_ttt << " " << init_dm2_41 << " " <<
   // init_g2 << endl;
 
   // Diagnostics: chi2 at the generation truth, the null, and the fit start
-  double pars_truth[4] = {6.1, 0.33, 0, 7.85};
-  double pars_null[4] = {6.1, 0, 0, 7.85};
-  double pars_start[4] = {arg_dm2, init_ttt, 0, arg_g2};
-int n_points[3] = {20, 20, 20};   // {n_ttt, n_dm2, n_g2}, same order as the bash script
-osc_test->Minimization_OscPars_FullCov(arg_dm2, init_ttt, 0, 0, arg_g2, "t24_dm2", index);
-  double pars_fit[4] = {osc_test->minimization_dm2_41_val,
-						osc_test->minimization_sin2_2theta_14_val,
-						osc_test->minimization_sin2_theta_24_val,
-						osc_test->minimization_g2_val};
-// A best fit histogram object
-  // Setting up a 3v null-osc Generation
-  osc_test->Set_oscillation_pars(pars_fit[0], pars_fit[1],0,0,pars_fit[3]);
-  osc_test->Apply_oscillation();
-  osc_test->Set_apply_POT(); // meas, CV, COV: all ready
-  osc_test->Set_meas2fitdata();
-  TFile fitSpec("output/bestfit-spectrum.root", "RECREATE");
-  fitSpec.cd();
-  osc_test->matrix_tosc_fitdata_newworld.Write("mat_bestfit");
-  fitSpec.Close();
+
+// osc_test->Minimization_OscPars_FullCov(arg_dm2, init_ttt, 0, 0, arg_g2, "t24_dm2", index);
   if (display) {
 		cout << " enter ctrl+c to end the program" << endl;
 		cout << " enter ctrl+c to end the program" << endl;
